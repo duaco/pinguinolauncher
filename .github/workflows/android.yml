@@ -23,7 +23,7 @@ jobs:
         run: ./gradlew --no-daemon testDebugUnitTest lintRelease assembleRelease
       - run: cp app/build/outputs/apk/release/app-release.apk pinguino.apk && ls -l pinguino.apk
       - uses: actions/upload-artifact@v4
-        with: { name: pinguino, path: pinguino.apk }
+        with: { name: sin-firma-final, path: pinguino.apk }
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: capturas, path: shots, if-no-files-found: ignore }
@@ -37,9 +37,23 @@ jobs:
         if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[emu]')
         with: { name: viejo, path: viejo.apk }
 
+  # La llave privada solo existe aquí: ni Gradle ni sus complementos la ven. Sin el secreto FIRMA no se publica nada.
+  firmar:
+    needs: apk
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: sin-firma-final, path: entrada }
+      - run: bash tools/firmar.sh entrada/pinguino.apk pinguino.apk
+        env: { FIRMA: "${{ secrets.FIRMA }}" }
+      - uses: actions/upload-artifact@v4
+        with: { name: pinguino, path: pinguino.apk }
+
   # Prueba en un Android de verdad. Tarda más: solo a mano o con [emu] en el mensaje del commit.
   emulador:
-    needs: apk
+    needs: firmar
     if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[emu]')
     runs-on: ubuntu-latest
     timeout-minutes: 25
@@ -76,8 +90,8 @@ jobs:
 
   # "ultima" es lo que la app descarga para actualizarse: solo llega lo que pasó las pruebas, y solo desde la rama principal.
   publicar:
-    needs: [apk, emulador]
-    if: always() && needs.apk.result == 'success' && (needs.emulador.result == 'success' || needs.emulador.result == 'skipped') && github.ref_name == github.event.repository.default_branch
+    needs: [firmar, emulador]
+    if: always() && needs.firmar.result == 'success' && (needs.emulador.result == 'success' || needs.emulador.result == 'skipped') && github.ref_name == github.event.repository.default_branch
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

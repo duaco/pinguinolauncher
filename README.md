@@ -58,7 +58,7 @@ Cada push compila en GitHub Actions. Si pasa las pruebas, publica `pinguino.apk`
 .\tools\instalar.ps1
 ```
 
-El APK se firma con la llave de desarrollo `app/debug.keystore` para que cada versión actualice a la anterior. Si algún día haces público el repo o publicas la app, usa una llave propia (`KEYSTORE_FILE`, `KEYSTORE_PASS`, `KEY_ALIAS`).
+**Firma.** Lo que se publica va firmado con una llave privada guardada en el secreto `FIRMA` de GitHub (`contraseña:keystore en base64`); sin él no se publica nada. `app/firma.lineage` avala el cambio desde la llave anterior, para actualizar sin desinstalar. `app/debug.keystore` es pública: solo sirve para compilar en local, y un APK firmado con ella no puede reemplazar a la app publicada. **Guarda una copia de la llave:** si se pierde, habrá que desinstalar para poder actualizar.
 
 ## Extenderlo
 

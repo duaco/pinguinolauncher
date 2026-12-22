@@ -4,3 +4,6 @@ local.properties
 .idea/
 *.iml
 /shots/
+*.p12
+FIRMA*
+*.idsig

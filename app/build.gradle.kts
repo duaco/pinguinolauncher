@@ -15,13 +15,12 @@ android {
         buildConfigField("String", "UPDATE_URL", "\"${System.getenv("UPDATE_URL") ?: "https://github.com/duaco/pinguinolauncher/releases/download/ultima/"}\"")
     }
     signingConfigs {
-        // Llave de desarrollo fija: así cada compilación actualiza a la anterior sin desinstalar.
-        // Para usar una llave propia, define KEYSTORE_FILE / KEYSTORE_PASS / KEY_ALIAS en el CI.
+        // Llave de desarrollo, pública. Lo que se publica se vuelve a firmar con la privada: tools/firmar.sh
         create("fija") {
-            storeFile = file(System.getenv("KEYSTORE_FILE") ?: "debug.keystore")
-            storePassword = System.getenv("KEYSTORE_PASS") ?: "android"
-            keyAlias = System.getenv("KEY_ALIAS") ?: "androiddebugkey"
-            keyPassword = System.getenv("KEYSTORE_PASS") ?: "android"
+            storeFile = file("debug.keystore")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
         }
     }
     buildTypes {
