@@ -26,7 +26,10 @@ import android.service.notification.StatusBarNotification
 class NotifService : NotificationListenerService() {
     override fun onListenerConnected() { live = true; recount() }
     override fun onListenerDisconnected() { live = false; counts = emptyMap(); changed() }
-    override fun onNotificationPosted(n: StatusBarNotification) = recount()
+    override fun onNotificationPosted(n: StatusBarNotification) {
+        if (n.notification.category == Notification.CATEGORY_TRANSPORT) changed() // cambió la canción
+        recount()
+    }
     override fun onNotificationRemoved(n: StatusBarNotification) = recount()
 
     private fun recount() {

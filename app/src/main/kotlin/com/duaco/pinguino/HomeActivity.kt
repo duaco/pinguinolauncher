@@ -11,6 +11,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.pm.ActivityInfo
 import android.content.res.Configuration
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraManager
@@ -62,6 +63,7 @@ class HomeActivity : Activity(), Shell, Desk {
 
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
+        lastConfig = Configuration(resources.configuration)
         signals = Signals(this); console = Console(this); widgets = WidgetFlow(this)
         build()
         App.repo.listen(appsChanged)
@@ -159,7 +161,14 @@ class HomeActivity : Activity(), Shell, Desk {
     override fun onNewIntent(i: Intent) { super.onNewIntent(i); sheets.clear(); closeDrawer(false); tune.visibility = View.INVISIBLE; pager.go(0) }
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() { if (sheets.back()) return; if (drawer.visibility == View.VISIBLE) closeDrawer(true) else if (pager.page > 0) pager.go(0) }
-    override fun onConfigurationChanged(c: Configuration) { super.onConfigurationChanged(c); rebuild() }
+    override fun onConfigurationChanged(c: Configuration) {
+        super.onConfigurationChanged(c)
+        // conectar un teclado (o el dock) no debe cerrar lo que estás haciendo
+        val changed = lastConfig?.diff(c) ?: -1; lastConfig = Configuration(c)
+        val look = ActivityInfo.CONFIG_UI_MODE or ActivityInfo.CONFIG_DENSITY or ActivityInfo.CONFIG_FONT_SCALE or ActivityInfo.CONFIG_SCREEN_SIZE
+        if (changed and look != 0) rebuild()
+    }
+    private var lastConfig: Configuration? = null
 
     // ── cajón ──
     fun openDrawer(s: Char, keys: Boolean) {

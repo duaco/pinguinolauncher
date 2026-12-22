@@ -35,16 +35,17 @@ sh_ dumpsys activity activities | grep -m1 -E 'topResumedActivity|mResumedActivi
 B=$(dump | grep -o 'content-desc="Dial de apps[^>]*' | grep -o 'bounds="[^"]*"' | grep -oE '[0-9]+' | tr '\n' ' '); echo "dial: $B"
 [ -n "$B" ] || { bad "no se ve el dial"; adb logcat -d | grep -E "AndroidRuntime|$PKG" | tail -60 | tee $OUT/log.txt; exit 1; }
 set -- $B
-Y=$(( ($2 + $4) / 2 )); X=$(( $1 + ($3 - $1) * 25 / 100 ))
-sh_ "input motionevent DOWN 540 $Y; input motionevent MOVE 480 $Y; input motionevent MOVE $X $Y; input motionevent MOVE $X $(( $2 - 100 )); input motionevent MOVE $((X+60)) $(( $2 - 140 ))"
+Y=$(( ($2 + $4) / 2 )); X=$(( $1 + ($3 - $1) * 147 / 1000 )) # C: la primera letra en la imagen del emulador
+U=$(( $2 - 555 ))                      # cuarta app hacia arriba: Clock
+sh_ "input motionevent DOWN 540 $Y; input motionevent MOVE 480 $Y; input motionevent MOVE $X $Y; input motionevent MOVE $X $(( $2 - 200 )); input motionevent MOVE $((X+90)) $U"
 shot 2-dial 0
-sh_ input motionevent UP $((X+60)) $(( $2 - 140 )); sleep 4; shot 3-abierta
-sh_ dumpsys activity activities | grep -m1 -E 'topResumedActivity|mResumedActivity' | tee /dev/stderr | grep -qv $PKG && ok "el dial abrió una app" || bad "el dial no abrió nada"
+sh_ input motionevent UP $((X+90)) $U; sleep 6; shot 3-abierta
+sh_ dumpsys activity activities | grep -m1 -E 'topResumedActivity|mResumedActivity' | tee /dev/stderr | grep -q deskclock && ok "el dial abrió una app" || bad "el dial no abrió nada"
 
-sh_ input keyevent KEYCODE_HOME; sleep 2
+sh_ input keyevent KEYCODE_HOME; sleep 4
 sh_ input swipe 540 1700 540 900 150; shot 4-consola 2
 sh_ input text "se"; shot 5-busqueda 2
-sh_ input keyevent KEYCODE_BACK; sh_ input keyevent KEYCODE_HOME; sleep 1
+sh_ input keyevent KEYCODE_HOME; sleep 2
 sh_ input swipe 900 1200 150 1200 150; shot 6-panel
 tap '^\+ agregar'; shot 7-agregar 0; tap 'widget de una app'; shot 8-apps 0
 tap '^(clock|reloj)$'; shot 9-widgets 0; tap '^[0-9]+×[0-9]+$'; shot 10-panel-con-widget 3
@@ -55,7 +56,7 @@ sh_ cmd uimode night yes; shot 12-noche 3
 # 1440×3088 a 600 dpi = Galaxy S23 Ultra
 sh_ wm size 1440x3088; sh_ wm density 600; sleep 4; sh_ input keyevent KEYCODE_HOME; shot 13-ultra 3
 
-sh_ am force-stop $PKG; sh_ am start -W -n $PKG/.HomeActivity | grep -E 'TotalTime|LaunchState'
+sh_ am force-stop $PKG; sleep 5; echo "arranque: $(adb logcat -d | grep -oE "Displayed $PKG.*" | tail -1)"
 sh_ dumpsys meminfo $PKG | grep -E 'TOTAL PSS|TOTAL:' | head -1
 adb logcat -d -b crash > $OUT/crash.txt; adb logcat -d | grep -E "AndroidRuntime|$PKG" | tail -200 > $OUT/log.txt
 grep -q "$PKG" $OUT/crash.txt && { bad "se cerró"; head -40 $OUT/crash.txt; } || ok "sin cierres"
