@@ -41,6 +41,8 @@ class Drawer(private val ui: Ui, private val console: Console, private val cb: C
     private var onlyHidden = false
     private val count = ui.label("")
     private val list = ListView(context)
+    /** Teclas con los símbolos que abren cada menú. */
+    private val keys = ui.row()
     val input = EditText(context)
     private val adapter = Rows()
 
@@ -65,7 +67,7 @@ class Drawer(private val ui: Ui, private val console: Console, private val cb: C
         addView(list, lp(MATCH, 0, 1f))
         input.apply {
             background = null; typeface = ui.text; setTextSize(0, ui.sp(17f)); setTextColor(ui.t.ink); setHintTextColor(ui.t.dim)
-            hint = "app, 15*4, ?claude, ayuda"; isSingleLine = true; includeFontPadding = false; highlightColor = ui.t.faint
+            hint = "app, 15*4, / para comandos"; isSingleLine = true; includeFontPadding = false; highlightColor = ui.t.faint
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
             imeOptions = EditorInfo.IME_ACTION_GO or EditorInfo.IME_FLAG_NO_EXTRACT_UI
             textCursorDrawable = ui.box(ui.t.accent, 0f).apply { setSize(ui.dp(9), ui.dp(20)) }
@@ -82,6 +84,13 @@ class Drawer(private val ui: Ui, private val console: Console, private val cb: C
                 override fun afterTextChanged(s: Editable) = refresh(true)
             })
         }
+        for ((k, name) in listOf("/" to "comandos", "@" to "enviar a", "#" to "ajustes", "?" to "claude", "+" to "memo")) keys.addView(ui.col(
+            ui.tv(k, 18f, ui.t.accent, ui.pixel).apply { gravity = Gravity.CENTER }, ui.tv(name, 10f, ui.t.dim, ui.pixel).apply { gravity = Gravity.CENTER; setPadding(0, ui.dp(5), 0, 0) }
+        ).apply {
+            gravity = Gravity.CENTER_HORIZONTAL; background = ui.box(ui.t.panel, 8f); setPadding(0, ui.dp(8), 0, ui.dp(8))
+            contentDescription = "$name: $k"; setOnClickListener { ui.tick(it); type(k) }
+        }, lp(0, WRAP, 1f, l = ui.dp(2), r = ui.dp(2)))
+        addView(keys, lp(MATCH, WRAP, l = ui.dp(14), r = ui.dp(14), t = ui.dp(4), b = ui.dp(8)))
         addView(ui.row(ui.tv("❯", 17f, ui.t.accent, ui.pixel), input).apply {
             background = ui.box(ui.t.bg, 12f, ui.t.dim); setPadding(ui.dp(14), 0, ui.dp(6), 0)
             input.layoutParams = lp(0, MATCH, 1f)
@@ -90,9 +99,11 @@ class Drawer(private val ui: Ui, private val console: Console, private val cb: C
 
     private fun activate(r: Any, v: View) = when (r) {
         is Entry -> cb.open(r, v)
-        is Action -> { r.run(); if (visibility == VISIBLE && !stay) cb.close() else stay = false }
+        is Action -> if (r.fill != null) type(r.fill) else { r.run(); if (visibility == VISIBLE && !stay) cb.close() else stay = false }
         else -> Unit
     }
+    /** Escribe en la consola, como al elegir una sugerencia. */
+    private fun type(t: String) { input.setText(t); input.setSelection(t.length); showKeys() }
     /** Un comando que muestra algo dentro del cajón lo marca para que no se cierre. */
     var stay = false
 
@@ -112,10 +123,10 @@ class Drawer(private val ui: Ui, private val console: Console, private val cb: C
                 (console.exact(q) + apps + console.fallback(q)).asReversed()
             }
         }
-        list.isStackFromBottom = searching
+        list.isStackFromBottom = searching; keys.visibility = if (searching) GONE else VISIBLE
         count.text = when {
             onlyHidden -> "${rows.size} OCULTAS"
-            searching -> "${rows.count { it is Entry }} APPS"
+            searching -> console.menuName(q)?.uppercase() ?: "${rows.count { it is Entry }} APPS"
             else -> "${App.repo.visible.size} APPS"
         }
         adapter.notifyDataSetChanged()
@@ -161,6 +172,12 @@ class Drawer(private val ui: Ui, private val console: Console, private val cb: C
         return super.dispatchTouchEvent(e)
     }
 
+    /** Entra como una liga que se soltó: estirada y rebotando. */
+    fun snap() {
+        list.pivotY = height.toFloat(); list.scaleY = 1.35f
+        list.animate().scaleY(1f).setDuration(420).setInterpolator(android.view.animation.OvershootInterpolator(2.4f)).start()
+    }
+
     private inner class Row : LinearLayout(context) {
         val mark = ui.tv("", 13f, ui.t.accent, ui.pixel)
         val icon = ImageView(context)
@@ -171,7 +188,7 @@ class Drawer(private val ui: Ui, private val console: Console, private val cb: C
             addView(mark, lp(ui.dp(26), WRAP))
             icon.importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
             addView(icon, lp(ui.dp(32), ui.dp(32), r = ui.dp(14)))
-            addView(name, lp(0, WRAP, 1f)); addView(side, lp(WRAP, WRAP, l = ui.dp(10)))
+            addView(name, lp(0, WRAP, 1f)); addView(side.apply { maxWidth = ui.dp(196) }, lp(WRAP, WRAP, l = ui.dp(10)))
         }
     }
 

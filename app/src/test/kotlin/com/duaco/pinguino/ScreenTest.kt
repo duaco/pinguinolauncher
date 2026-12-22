@@ -275,7 +275,42 @@ class ScreenTest {
         a.drawer.jump('W'); settle(); assertTrue(texts(a.drawer).any { it.text == "WhatsApp" }) // el dial salta a las letras, no a los favoritos
         a.closeDrawer(false); swipe(0f, -200f); assertEquals(1, a.pager.page)
         a.pager.go(0, false); App.store.favs = App.store.favs!!.take(3); a.home.refreshFavs(); settle()
-        swipe(-60f, ms = 40); assertEquals(View.VISIBLE, a.drawer.visibility); shot("fav-3-sin-mas")
+        swipe(-140f, ms = 80); assertEquals(View.VISIBLE, a.drawer.visibility); shot("fav-3-sin-mas")
+    }
+
+    @Test fun jalarEstiraYSoloTruenaEnElPunto() {
+        App.store.favs = App.repo.all.take(8).map { it.key }; start()
+        val d = a.resources.displayMetrics.density; val y = a.home.height * .6f; val top = a.home.getChildAt(1)
+        touch(a.pager, MotionEvent.ACTION_DOWN, 300f, y); for (i in 1..11) touch(a.pager, MotionEvent.ACTION_MOVE, 300f, y - i * 10 * d)
+        assertEquals("a 110 dp aún no abre", View.GONE, a.drawer.visibility)
+        val rows = texts(a.home).first { it.text == App.repo.all[7].label }.parent as View
+        assertTrue("lo de abajo se estira ${rows.scaleY}", rows.scaleY > 1.2f); assertTrue("lo de arriba se aplasta ${top.scaleY}", top.scaleY < 1f)
+        assertTrue(texts(a.home).any { it.text == "un poco más" })
+        val b = Bitmap.createBitmap(a.window.decorView.width, a.window.decorView.height, Bitmap.Config.ARGB_8888); a.window.decorView.draw(Canvas(b))
+        File(System.getProperty("user.dir")!!).let { if (it.name == "app") it.parentFile else it }.resolve("shots/jalar.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        touch(a.pager, MotionEvent.ACTION_UP, 300f, y - 110 * d); settle(); settle()
+        assertEquals(View.GONE, a.drawer.visibility); assertEquals(1f, rows.scaleY); assertEquals(0f, rows.translationY); assertTrue(texts(a.home).any { it.text == "buscar, calcular, preguntar" })
+        swipe(-130f); assertEquals(View.VISIBLE, a.drawer.visibility); a.closeDrawer(false); assertEquals(1f, rows.scaleY)
+    }
+
+    @Test fun consolaComoUnChat() {
+        start(); val k = Console(a); a.openDrawer(Repo.STAR, false); shot("chat-0")
+        fun titles(q: String) = k.exact(q).map { it.title }
+        for ((n, q) in listOf("/", "/te", "/tema ", "@", "@maps tacos", "#", "?").withIndex()) { a.drawer.input.setText(q); assertTrue(q, k.exact(q).isNotEmpty()); shot("chat-${n + 1}") }
+        assertEquals("/t", titles("/t")[0]); assertEquals("/tema ", k.exact("/tema")[0].fill)
+        assertEquals(Theme.all.map { it.id }, titles("/tema ")); assertEquals(titles("/tema "), titles("tema ")); assertEquals(listOf("lcd"), titles("/tema lc"))
+        assertEquals("25%", titles("/vol 2")[1]); assertEquals("30 min", titles("/t 30")[0])
+        assertEquals(1, titles("@youtube").count { it == "@youtube" }) // el servicio y la app no se repiten
+        assertEquals("@whatsapp ", k.exact("@wha")[0].fill); assertEquals("a WhatsApp", k.exact("@whatsapp hola a todos")[0].hint); assertEquals("hola a todos", titles("@whatsapp hola a todos")[0])
+        k.exact("@whatsapp hola")[0].run()
+        shadowOf(a).nextStartedActivity.let { assertEquals(Intent.ACTION_SEND, it.action); assertEquals("hola", it.getStringExtra(Intent.EXTRA_TEXT)); assertEquals("app.xwhatsapp", it.`package`) }
+        k.exact("#wifi")[0].run(); assertEquals(android.provider.Settings.Panel.ACTION_WIFI, shadowOf(a).nextStartedActivity.action)
+        k.exact("/evento dentista mañana 10:30")[0].run(); assertEquals("dentista", shadowOf(a).nextStartedActivity.getStringExtra("title"))
+        // elegir una sugerencia completa el texto y no cierra
+        a.drawer.input.setText("/tem"); settle(); a.drawer.input.onEditorAction(android.view.inputmethod.EditorInfo.IME_ACTION_GO)
+        assertEquals("/tema ", a.drawer.input.text.toString()); assertEquals(View.VISIBLE, a.drawer.visibility)
+        for (c in k.commands) for (q in listOf("", "1", "x y")) if (!(c.needsArg && q.isEmpty())) c.build(q) // ninguno se cae
+        assertTrue(titles("+").contains("renovar pasaporte"))
     }
 
     @Test fun relojes() {

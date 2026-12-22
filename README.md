@@ -8,12 +8,23 @@ Launcher para Android 12+ (hecho para el Galaxy S23 y S23 Ultra). Texto en vez d
 |---|---|
 | **Dial: deslizar → subir → soltar** | sintoniza una letra, elige una app y la abre, sin levantar el dedo |
 | Tocar el dial | abre el cajón en esa letra (★ = desde el principio) |
-| Arriba / abajo | consola, donde siguen tus favoritos (08, 09…) y luego A–Z / notificaciones |
+| Jalar hacia arriba | la pantalla se estira como una liga; al llenarse la barra naranja se abre la consola, donde siguen tus favoritos (08, 09…) y luego A–Z. Si sueltas antes, rebota |
+| Jalar hacia abajo | notificaciones |
 | Izquierda | panel de módulos y widgets |
 | Mantener | ajustes; sobre una app, su menú; sobre el reloj, inmersión (foco) y cambiar reloj |
 | Doble toque | linterna (configurable) |
 
-La consola busca apps y además: `15*4+2`, `?pregunta` (Claude), `+nota`, `t 10`, `a 7:30`, `foco 32`, `g`, `m`, `yt`, `tel`, `tema`, `reloj`, `luz`, `wifi`, `bt`, `ocultas`, `config`, `ayuda`.
+### Consola
+
+Busca apps, calcula (`15*4+2`) y convierte (`10 km a mi`). Como en el chat de un modelo, un símbolo abre su menú:
+
+| Símbolo | Menú |
+|---|---|
+| `/` | comandos: `t` `a` `foco` `evento` `fecha` `hora` `habito` `conv` `clave` `elige` `dado` `moneda` `cuenta` `hex` `b64` `uuid` `ip` `tel` `wa` `sms` `mail` `g` `m` `ir` `yt` `luz` `foto` `video` `vol` `pausa` `sig` `ant` `info` `quita` `casa` `tema` `reloj` `ocultas` `config` `ayuda` (también sin la barra) |
+| `@` | manda texto a un servicio o a cualquier app: `@maps tacos`, `@whatsapp ya voy` |
+| `#` | ajustes del teléfono: `#wifi`, `#bateria` |
+| `?` | Claude, con ideas para empezar |
+| `+` | memo; solo, muestra lo pendiente y al tocarlo se marca |
 
 **Relojes:** lcd, flip, matriz, nixie, agujas, cinta, palabras y binario. Ajustes → reloj, o `reloj nixie` en la consola. Para crear otro: una clase `Face` y una línea en `Clocks.all` (`Faces.kt`).
 

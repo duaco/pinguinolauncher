@@ -1,5 +1,6 @@
 package com.duaco.pinguino
 
+import android.animation.ValueAnimator
 import android.annotation.SuppressLint
 import android.content.Intent
 import android.provider.AlarmClock
@@ -13,6 +14,10 @@ import java.time.format.DateTimeFormatter
 import java.time.temporal.IsoFields
 import java.util.Calendar
 import java.util.Locale
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.exp
 
 /** Pantalla principal: hora, día, música y tus apps como texto. */
 @SuppressLint("ViewConstructor")
@@ -32,13 +37,16 @@ class HomePage(private val ui: Ui, private val sig: Signals, private val cb: Cal
     val strip = DayStrip(ui)
     private val music = ui.tv("", 14f)
     private val favs = Favs()
+    private val prompt = ui.tv(PROMPT, 14f, ui.t.dim); private val cursor = View(context)
+    private var pulled = 0f; private var grab = 0f; private var notch = 0
+    private var spring: ValueAnimator? = null
     private var speech: String? = null; private var says = 0
     private var focusing = false
     private var statusKind = 0 // 0 nada, 1 alarma, 2 evento
     private val hush = Runnable { speech = null; refreshStatus() }
 
     init {
-        orientation = VERTICAL; setPadding(ui.dp(24), ui.dp(12), ui.dp(24), ui.dp(10))
+        orientation = VERTICAL; clipChildren = false; clipToPadding = false; setPadding(ui.dp(24), ui.dp(12), ui.dp(24), ui.dp(10))
         addView(ui.row(date, View(context), batt).apply { getChildAt(1).layoutParams = lp(0, 1, 1f) }, lp(MATCH, WRAP))
         clock.setOnClickListener { if (App.store.focusUntil > System.currentTimeMillis()) cb.stopFocus() else start(Intent(AlarmClock.ACTION_SHOW_ALARMS)) }
         clock.setOnLongClickListener { ui.tick(clock, true); cb.focusMenu(); true }
@@ -53,8 +61,8 @@ class HomePage(private val ui: Ui, private val sig: Signals, private val cb: Cal
         music.setPadding(0, ui.dp(12), 0, ui.dp(4)); music.visibility = GONE
         addView(music, lp(MATCH, WRAP))
         addView(favs, lp(MATCH, 0, 1f, t = ui.dp(6), b = ui.dp(8)))
-        val cursor = View(context).apply { background = ui.box(ui.t.accent, 0f) }
-        addView(ui.row(ui.tv("❯", 15f, ui.t.accent, ui.pixel), ui.tv("buscar, calcular, preguntar", 14f, ui.t.dim).apply { setPadding(ui.dp(10), 0, ui.dp(4), 0) }).apply {
+        cursor.background = ui.box(ui.t.accent, 0f); cursor.pivotX = 0f; favs.clipChildren = false
+        addView(ui.row(ui.tv("❯", 15f, ui.t.accent, ui.pixel), prompt.apply { setPadding(ui.dp(10), 0, ui.dp(4), 0) }).apply {
             addView(cursor, lp(ui.dp(8), ui.dp(16)))
             contentDescription = "Buscar o preguntar"
             setOnClickListener { cb.prompt() }; setOnLongClickListener { ui.tick(this, true); cb.askClaude(); true }
@@ -124,6 +132,49 @@ class HomePage(private val ui: Ui, private val sig: Signals, private val cb: Cal
         music.setOnLongClickListener { context.packageManager.getLaunchIntentForPackage(m.ctl.packageName)?.let(::start); true }
     }
 
+    // ── lámina elástica: fija arriba y abajo, agarrada donde pusiste el dedo ──
+    fun pull(dy: Float, y0: Float) {
+        spring?.cancel()
+        grab = y0.coerceIn(height * .3f, height * .72f)
+        val max = ui.dp(170f)
+        stretch(Math.signum(dy) * max * (1 - exp(-abs(dy) / max))) // cada vez cuesta más
+        val p = (-dy / ui.dp(Pager.UP)).coerceIn(0f, 1f)
+        // el cursor es el medidor de tensión: cuando llena la línea, truena
+        cursor.scaleX = 1 + p * ((cursor.parent as View).width - cursor.left - cursor.width) / cursor.width.coerceAtLeast(1)
+        val s = if (p < .12f) PROMPT else if (p < .7f) "jala" else "un poco más"
+        if (prompt.text != s) prompt.text = s
+        val n = (p * 7).toInt(); if (n != notch) { if (n > notch) ui.tick(this); notch = n }
+    }
+
+    /** Suelta la lámina: vibra hasta quedarse quieta, o vuelve de golpe si ya no se ve. */
+    fun relax(bounce: Boolean) {
+        spring?.cancel(); notch = 0; prompt.text = PROMPT; cursor.scaleX = 1f
+        val from = pulled
+        if (!bounce || from == 0f) return stretch(0f)
+        spring = ValueAnimator.ofFloat(0f, 1f).setDuration(560).apply {
+            interpolator = null
+            addUpdateListener { val t = it.animatedValue as Float; stretch(if (t >= 1f) 0f else from * exp(-5.5f * t) * cos(t * 5 * PI.toFloat())) }
+            start()
+        }
+    }
+
+    /** Dónde queda la altura y al deformar la lámina. */
+    private fun warp(y: Float): Float {
+        val t = (if (y < grab) y / grab else (height - y) / (height - grab)).coerceIn(0f, 1f)
+        return y + pulled * t * t * (3 - 2 * t)
+    }
+    private fun stretch(d: Float) {
+        pulled = d
+        fun set(v: View, top: Float) {
+            if (d == 0f || v.height == 0) { v.translationY = 0f; v.scaleY = 1f; v.scaleX = 1f; return }
+            val a = warp(top); val k = (warp(top + v.height) - a) / v.height
+            v.pivotX = 0f; v.pivotY = 0f; v.translationY = a - top; v.scaleY = k; v.scaleX = 1 - (k - 1).coerceAtLeast(0f) * .16f // se adelgaza al estirarse
+        }
+        for (i in 0 until childCount) getChildAt(i).let { v ->
+            if (v === favs) for (j in 0 until favs.childCount) favs.getChildAt(j).let { set(it, favs.top + it.top.toFloat()) } else set(v, v.top.toFloat())
+        }
+    }
+
     fun refreshFavs() = favs.refresh()
     /** Cuántos favoritos se ven aquí; los demás continúan en la consola. */
     val favsShown get() = favs.fits
@@ -172,3 +223,4 @@ class HomePage(private val ui: Ui, private val sig: Signals, private val cb: Cal
 
 /** Favoritos en la pantalla principal; del siguiente en adelante, en la consola. */
 const val HOME_FAVS = 8
+private const val PROMPT = "buscar, calcular, preguntar"

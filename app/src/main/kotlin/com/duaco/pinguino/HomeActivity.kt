@@ -82,8 +82,10 @@ class HomeActivity : Activity(), Shell, Desk {
         })
         panel = Panel(ui, this, ::addMenu, ::itemMenu); panelStale = true
         pager = Pager(ui, object : Pager.Callback {
-            override fun up() = openDrawer(Repo.STAR, App.store.swipeKeys == "sí")
-            override fun down() = expandNotifications()
+            override fun up() { ui.tick(pager, true); openDrawer(Repo.STAR, App.store.swipeKeys == "sí"); drawer.snap(); home.relax(false) }
+            override fun down() { ui.tick(pager, true); home.relax(true); expandNotifications() }
+            override fun pull(dy: Float, y0: Float) = home.pull(dy, y0)
+            override fun let() = home.relax(true)
             override fun hold() { ui.tick(pager, true); openSettings() }
             override fun doubleTap() { when (App.store.doubleTap) { "luz" -> toggleTorch(); "foco" -> startFocus(Wisdom.DIVE); "claude" -> console.askClaude("") } }
             override fun page(i: Int) { dial.point(Repo.STAR); if (i == 1) panel.refresh() }
@@ -300,11 +302,14 @@ class HomeActivity : Activity(), Shell, Desk {
         head("el dial")
         line("desliza", "sintoniza una letra"); line("sube", "elige una app sin levantar el dedo"); line("suelta", "se abre"); line("toca", "abre el cajón en esa letra")
         head("gestos en el inicio")
-        line("arriba", "consola: siguen tus favoritos, luego todas"); line("abajo", "notificaciones"); line("izquierda", "panel de widgets")
+        line("jala arriba", "hasta que truene: consola, más favoritos y todas las apps"); line("jala abajo", "notificaciones"); line("izquierda", "panel de widgets")
         line("doble toque", App.store.doubleTap); line("mantener", "ajustes; sobre una app, su menú; sobre el reloj, inmersión y cambiar reloj"); line("pingüino", "tócalo, a veces dice algo útil")
         head("consola")
-        line("15*4+2", "calcula; Intro copia el resultado")
-        for (k in console.commands) line(k.prefix + if (k.needsArg) " …" else "", k.help)
+        line("/", "lista de comandos; también funcionan sin la barra"); line("@", "manda texto a un servicio o a una app, ej. @maps tacos")
+        line("#", "ajustes del teléfono, ej. #wifi"); line("?", "ideas y preguntas para Claude"); line("+", "anota; solo, muestra lo pendiente")
+        line("15*4+2", "calcula; Intro copia el resultado"); line("10 km a mi", "convierte unidades")
+        head("comandos")
+        for (k in console.commands.filter { it.prefix[0].isLetter() }) line(k.prefix + if (k.needsArg) " …" else "", k.help)
     }
 
     // ── ajustes ──

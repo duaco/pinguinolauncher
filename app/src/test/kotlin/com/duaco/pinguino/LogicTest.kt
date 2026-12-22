@@ -47,6 +47,20 @@ class LogicTest {
         assertEquals("y treinta y uno", spoken(9, 31).second); assertEquals("y cuarenta", spoken(9, 40).second); assertEquals("y uno", spoken(9, 1).second); assertEquals("y media", spoken(9, 30).second)
     }
 
+    @Test fun herramientas() {
+        val hoy = java.time.LocalDate.of(2026, 12, 22) // martes
+        assertEquals("6.2137 mi", Tools.convert("10 km a mi")); assertEquals("86 f", Tools.convert("30 °C a °F")); assertEquals("154.3236 lb", Tools.convert("70 kg lb"))
+        assertNull(Tools.convert("10 km a kg")); assertNull(Tools.convert("3 de mayo"))
+        assertEquals("en 3 días", Tools.until(Tools.date("25/12", hoy)!!, hoy)); assertEquals(2027, Tools.date("1/3", hoy)!!.year); assertEquals(2028, Tools.date("29/2", hoy)!!.year)
+        assertEquals(hoy.plusDays(3), Tools.date("viernes", hoy)); assertEquals(hoy.plusDays(7), Tools.date("martes", hoy)); assertNull(Tools.date("45/13", hoy))
+        Tools.event("cena con ana el viernes a las 8pm", hoy).let { assertEquals("cena con ana", it.title); assertEquals(hoy.plusDays(3), it.day); assertEquals(20, it.time!!.hour) }
+        Tools.event("comprar 3 focos", hoy).let { assertEquals("comprar 3 focos", it.title); assertNull(it.day) }
+        val z = java.time.ZonedDateTime.of(2026, 12, 22, 20, 0, 0, 0, java.time.ZoneId.of("America/Mexico_City"))
+        assertEquals("11:00 de mañana · Tokyo", Tools.clock("tokio", z)); assertEquals("03:00 de mañana · Madrid", Tools.clock("Madrid", z)); assertNull(Tools.clock("zzz", z))
+        assertEquals("0xFF", Tools.hex("255")); assertEquals("255", Tools.hex("0xff")); assertEquals("aG9sYSBtdW5kbw==", Tools.base64("hola mundo")); assertEquals("hola mundo", Tools.base64("aG9sYSBtdW5kbw=="))
+        assertEquals(20, Tools.password(20).length)
+    }
+
     @Test fun moon() {
         // 2024-01-25 17:54 UTC fue luna llena; 2024-01-11 11:57 UTC, nueva
         assertEquals("luna llena", Moon(1706205240000).name)

@@ -14,13 +14,18 @@ import kotlin.math.abs
 /** Dos páginas (inicio y panel) y los gestos sobre el vacío. */
 @SuppressLint("ViewConstructor")
 class Pager(ui: Ui, private val cb: Callback) : FrameLayout(ui.ctx) {
-    interface Callback { fun up(); fun down(); fun hold(); fun doubleTap(); fun page(i: Int) }
+    interface Callback { fun up(); fun down(); fun hold(); fun doubleTap(); fun page(i: Int)
+        /** Se está jalando: dy con signo, y0 donde se agarró. */
+        fun pull(dy: Float, y0: Float)
+        /** Se soltó antes de llegar al punto. */
+        fun let()
+    }
 
     var page = 0; private set
     private var pos = 0f
     private var x0 = 0f; private var y0 = 0f; private var from = 0f; private var mode = 0 // 0 quieto, 1 horizontal, 2 vertical, 3 vertical ya atendido
     private val slop = ViewConfiguration.get(context).scaledTouchSlop
-    private val reach = ui.dp(40f) // responde mientras deslizas, sin esperar a que sueltes
+    private val reach = ui.dp(UP); private val reachDown = ui.dp(DOWN) // hasta aquí hay que jalar
     private var vt: VelocityTracker? = null
     private var anim: ValueAnimator? = null
     private val taps = GestureDetector(context, object : GestureDetector.SimpleOnGestureListener() {
@@ -67,11 +72,11 @@ class Pager(ui: Ui, private val cb: Callback) : FrameLayout(ui.ctx) {
         if (e.actionMasked != MotionEvent.ACTION_DOWN) vt?.addMovement(e)
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> if (mode == 0) begin(e)
-            MotionEvent.ACTION_MOVE -> { decide(e); if (mode == 2 && abs(e.y - y0) > reach) vertical(e); if (mode == 1) place((from - (e.x - x0) / width).coerceIn(-.04f, childCount - .96f)) }
+            MotionEvent.ACTION_MOVE -> { decide(e); if (mode == 2) { val dy = e.y - y0; if (-dy >= reach || dy >= reachDown) vertical(e) else cb.pull(dy, y0) }; if (mode == 1) place((from - (e.x - x0) / width).coerceIn(-.04f, childCount - .96f)) }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                vt?.computeCurrentVelocity(1000); val v = vt?.xVelocity ?: 0f; val vy = vt?.yVelocity ?: 0f; vt?.recycle(); vt = null
+                vt?.computeCurrentVelocity(1000); val v = vt?.xVelocity ?: 0f; vt?.recycle(); vt = null
                 val fling = 500 * resources.displayMetrics.density
-                if (mode == 2 && e.actionMasked == MotionEvent.ACTION_UP && (abs(e.y - y0) > reach || abs(vy) > fling)) vertical(e)
+                if (mode == 2) cb.let()
                 if (mode == 1 && e.actionMasked == MotionEvent.ACTION_UP) pos = (from - (e.x - x0) / width).coerceIn(0f, childCount - 1f)
                 if (mode == 1) go(if (v < -fling) page + 1 else if (v > fling) page - 1 else Math.round(pos))
                 else if (pos != page.toFloat()) go(page)
@@ -80,4 +85,6 @@ class Pager(ui: Ui, private val cb: Callback) : FrameLayout(ui.ctx) {
         }
         return true
     }
+
+    companion object { const val UP = 120f; const val DOWN = 72f }
 }
