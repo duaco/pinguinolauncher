@@ -94,5 +94,5 @@ class Pager(ui: Ui, private val cb: Callback) : FrameLayout(ui.ctx) {
         return true
     }
 
-    companion object { const val UP = 260f; const val DOWN = 72f }
+    companion object { const val UP = 208f; const val DOWN = 72f }
 }

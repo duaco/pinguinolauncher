@@ -281,8 +281,8 @@ class ScreenTest {
     @Test fun jalarEstiraYSoloTruenaEnElPunto() {
         App.store.favs = App.repo.all.take(8).map { it.key }; start()
         val d = a.resources.displayMetrics.density; val y = a.home.height * .6f; val top = a.home.getChildAt(1)
-        touch(a.pager, MotionEvent.ACTION_DOWN, 300f, y); for (i in 1..25) touch(a.pager, MotionEvent.ACTION_MOVE, 300f, y - i * 10 * d)
-        assertEquals("a 250 dp aún no abre", View.GONE, a.drawer.visibility)
+        touch(a.pager, MotionEvent.ACTION_DOWN, 300f, y); for (i in 1..20) touch(a.pager, MotionEvent.ACTION_MOVE, 300f, y - i * 10 * d)
+        assertEquals("a 200 dp aún no abre", View.GONE, a.drawer.visibility)
         val rows = texts(a.home).first { it.text == App.repo.all[7].label }.parent as View
         assertTrue("lo de abajo se estira ${rows.scaleY}", rows.scaleY > 1.2f); assertTrue("lo de arriba se aplasta ${top.scaleY}", top.scaleY < 1f)
         // ninguna fila se encima ni se voltea
@@ -290,16 +290,36 @@ class ScreenTest {
         order.zipWithNext { p, q -> assertTrue(p.top + p.translationY + p.height * p.scaleY <= q.top + q.translationY + 1) }; assertTrue(order.all { it.scaleY > .1f })
         val b = Bitmap.createBitmap(a.window.decorView.width, a.window.decorView.height, Bitmap.Config.ARGB_8888); a.window.decorView.draw(Canvas(b))
         File(System.getProperty("user.dir")!!).let { if (it.name == "app") it.parentFile else it }.resolve("shots/jalar.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
-        touch(a.pager, MotionEvent.ACTION_UP, 300f, y - 250 * d); settle(); settle()
+        touch(a.pager, MotionEvent.ACTION_UP, 300f, y - 200 * d); settle(); settle()
         assertEquals(View.GONE, a.drawer.visibility); assertEquals(1f, rows.scaleY); assertEquals(0f, rows.translationY);
         swipe(-290f); assertEquals(View.VISIBLE, a.drawer.visibility); a.closeDrawer(false); assertEquals(1f, rows.scaleY)
+    }
+
+    @Test fun tocarYMantenerSeAniman() {
+        start()
+        fun idle(ms: Long) = repeat((ms / 16).toInt()) { ShadowLooper.idleMainLooper(16, java.util.concurrent.TimeUnit.MILLISECONDS) }
+        fun now(n: String): Bitmap { val v = a.window.decorView; val b = Bitmap.createBitmap(v.width, v.height, Bitmap.Config.ARGB_8888); v.draw(Canvas(b))
+            File(System.getProperty("user.dir")!!).let { if (it.name == "app") it.parentFile else it }.resolve("shots/$n.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }; return b }
+        val row = texts(a.home).first { it.text == "Claude" }.parent as View
+        val calm = now("toque-0")
+        // cuadro por cuadro: si no, el simulador salta al final de cada animación
+        org.robolectric.shadows.ShadowChoreographer.setPaused(true); org.robolectric.shadows.ShadowChoreographer.setFrameDelay(java.time.Duration.ofMillis(16))
+        row.drawableHotspotChanged(row.width * .3f, row.height / 2f); row.isPressed = true; idle(250)
+        assertTrue(row.translationX > 0f); assertFalse("se carga de tinta", now("toque-1-carga").sameAs(calm))
+        row.performLongClick(); idle(100); now("toque-2-despliega"); row.isPressed = false; idle(1200)
+        assertEquals(1, a.sheets.childCount); assertEquals(0f, row.translationX)
+        val panel = (a.sheets.getChildAt(0) as android.view.ViewGroup).getChildAt(0); assertEquals(1f, panel.scaleY); assertEquals(0f, panel.translationY)
+        assertTrue(texts(a.sheets).all { (it.parent as View).alpha == 1f }); now("toque-3-menu"); a.sheets.clear()
+        row.performClick(); idle(130); assertFalse("onda al tocar", now("toque-4-onda").sameAs(calm)); idle(1200); assertTrue("no deja rastro", now("toque-5").sameAs(calm))
+        a.openDrawer('C', false); idle(600); val r = texts(a.drawer).first { it.text == "Clima" }.parent as View
+        r.isPressed = true; idle(300); now("toque-6-lista"); r.isPressed = false; idle(600); assertEquals(0f, r.translationX)
     }
 
     @Test fun jalonRapidoCuentaHastaDondeSueltas() {
         start(); val d = a.resources.displayMetrics.density; val y = a.home.height * .8f
         fun flick(end: Float) { touch(a.pager, MotionEvent.ACTION_DOWN, 300f, y); touch(a.pager, MotionEvent.ACTION_MOVE, 300f, y - 100 * d); touch(a.pager, MotionEvent.ACTION_UP, 300f, y - end * d); settle() }
         flick(200f); assertEquals(View.GONE, a.drawer.visibility)
-        flick(300f); assertEquals(View.VISIBLE, a.drawer.visibility)
+        flick(215f); assertEquals(View.VISIBLE, a.drawer.visibility)
     }
 
     @Test fun consolaComoUnChat() {

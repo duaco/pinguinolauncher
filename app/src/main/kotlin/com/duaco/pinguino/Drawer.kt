@@ -26,7 +26,7 @@ import kotlin.math.abs
 class Drawer(private val ui: Ui, private val console: Console, private val cb: Callback) : LinearLayout(ui.ctx) {
     interface Callback {
         fun open(e: Entry, v: View)
-        fun menu(e: Entry)
+        fun menu(e: Entry, v: View)
         fun close()
         fun section(s: Char)
         fun favsAtHome(): Int
@@ -55,8 +55,8 @@ class Drawer(private val ui: Ui, private val console: Console, private val cb: C
             adapter = this@Drawer.adapter; divider = null; dividerHeight = 0; isVerticalScrollBarEnabled = false
             selector = android.graphics.drawable.ColorDrawable(0); overScrollMode = OVER_SCROLL_NEVER
             clipToPadding = false; setPadding(0, 0, 0, ui.dp(10))
-            setOnItemClickListener { _, v, i, _ -> activate(rows[i], v) }
-            setOnItemLongClickListener { _, _, i, _ -> (rows[i] as? Entry)?.let { ui.tick(this, true); cb.menu(it) }; true }
+            setOnItemClickListener { _, v, i, _ -> Touch.burst(v); activate(rows[i], v) }
+            setOnItemLongClickListener { _, v, i, _ -> (rows[i] as? Entry)?.let { ui.tick(this, true); Touch.burst(v); cb.menu(it, v) }; true }
             setOnScrollListener(object : AbsListView.OnScrollListener {
                 override fun onScrollStateChanged(v: AbsListView, s: Int) { if (s == 1) hideKeys() }
                 override fun onScroll(v: AbsListView, first: Int, n: Int, total: Int) {
@@ -184,7 +184,7 @@ class Drawer(private val ui: Ui, private val console: Console, private val cb: C
         val name = ui.tv("", 20f)
         val side: TextView = ui.tv("", 12f, ui.t.accent, ui.pixel)
         init {
-            gravity = Gravity.CENTER_VERTICAL; setPadding(ui.dp(24), 0, ui.dp(24), 0); minimumHeight = ui.dp(50)
+            gravity = Gravity.CENTER_VERTICAL; setPadding(ui.dp(24), 0, ui.dp(24), 0); minimumHeight = ui.dp(50); Touch.on(ui, this)
             addView(mark, lp(ui.dp(26), WRAP))
             icon.importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
             addView(icon, lp(ui.dp(32), ui.dp(32), r = ui.dp(14)))

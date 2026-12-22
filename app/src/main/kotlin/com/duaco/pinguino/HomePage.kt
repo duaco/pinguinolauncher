@@ -28,7 +28,7 @@ import kotlin.math.sin
 class HomePage(private val ui: Ui, private val sig: Signals, private val cb: Callback) : LinearLayout(ui.ctx) {
     interface Callback {
         fun open(e: Entry, v: View)
-        fun favMenu(e: Entry)
+        fun favMenu(e: Entry, v: View)
         fun prompt()
         fun askAi()
         fun focusMenu()
@@ -223,8 +223,9 @@ class HomePage(private val ui: Ui, private val sig: Signals, private val cb: Cal
                         background = ui.box(ui.t.accent, 4f); setPadding(ui.dp(2), ui.dp(3), ui.dp(2), ui.dp(3)); minWidth = ui.dp(20); gravity = Gravity.CENTER
                     }, lp(WRAP, WRAP, l = ui.dp(10)))
                     contentDescription = e.label + if (n > 0) tr(", $n notificaciones", ", $n notifications") else ""
-                    setOnClickListener { cb.open(e, this) }
-                    setOnLongClickListener { ui.tick(this, true); cb.favMenu(e); true }
+                    Touch.on(ui, this)
+                    setOnClickListener { Touch.burst(this); postDelayed({ cb.open(e, this) }, 70) } // que alcance a verse la onda
+                    setOnLongClickListener { ui.tick(this, true); Touch.burst(this); cb.favMenu(e, this); true }
                 })
             }
         }

@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.text.InputType
 import android.view.Gravity
 import android.view.View
+import android.view.animation.OvershootInterpolator
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
@@ -23,19 +24,38 @@ class Sheets(private val ui: Ui) : FrameLayout(ui.ctx) {
     fun clear() { if (childCount > 0) { hideKeys(); removeAllViews() } }
     private fun hideKeys() = context.getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(windowToken, 0)
 
-    private fun bottom(content: View): FrameLayout {
+    private fun bottom(content: View, from: View? = null): FrameLayout {
         val scrim = FrameLayout(context).apply { setBackgroundColor(ui.t.bg and 0xFFFFFF or (0xB8 shl 24)); isClickable = true; setOnClickListener { back() } }
         val panel = FrameLayout(context).apply { background = ui.box(ui.t.ink, 20f); isClickable = true; addView(content) }
         scrim.addView(panel, LayoutParams(MATCH, WRAP, Gravity.BOTTOM))
         val fit = { (panel.layoutParams as LayoutParams).setMargins(ui.dp(12), insetTop + ui.dp(40), ui.dp(12), insetBottom + ui.dp(12)); panel.requestLayout() }
         scrim.tag = fit; fit()
         addView(scrim, LayoutParams(MATCH, MATCH))
-        panel.translationY = ui.dp(40f); panel.alpha = 0f; panel.animate().translationY(0f).alpha(1f).setDuration(140).start()
+        if (from != null) unfold(scrim, panel, from)
+        else { panel.translationY = ui.dp(40f); panel.alpha = 0f; panel.animate().translationY(0f).alpha(1f).setDuration(140).start() }
         return scrim
     }
 
-    /** Menú en tinta invertida. */
-    fun menu(title: String, items: List<Item>) {
+    /** El menú nace en la fila que mantuviste: una franja de tinta que baja a su sitio y se abre. */
+    private fun unfold(scrim: View, panel: View, from: View) {
+        val at = IntArray(2); from.getLocationInWindow(at); val row = at[1] + from.height / 2f
+        val veil = scrim.background.mutate(); veil.alpha = 0; panel.alpha = 0f // el menú es tinta sólida desde el primer cuadro; solo el velo aparece poco a poco
+        scrim.doOnLayout {
+            panel.alpha = 1f
+            getLocationInWindow(at)
+            panel.pivotX = ui.dp(60f); panel.pivotY = panel.height / 2f
+            panel.translationY = row - at[1] - panel.top - panel.height / 2f
+            panel.scaleY = (from.height.toFloat() / panel.height.coerceAtLeast(1)).coerceIn(.05f, 1f); panel.scaleX = .94f
+            android.animation.ObjectAnimator.ofInt(veil, "alpha", 0, 255).setDuration(160).start()
+            panel.animate().translationY(0f).scaleX(1f).scaleY(1f).setDuration(300).setInterpolator(OvershootInterpolator(.9f)).start()
+        }
+    }
+    private fun View.doOnLayout(f: () -> Unit) = addOnLayoutChangeListener(object : View.OnLayoutChangeListener {
+        override fun onLayoutChange(v: View, l: Int, t: Int, r: Int, b: Int, l0: Int, t0: Int, r0: Int, b0: Int) { removeOnLayoutChangeListener(this); f() }
+    })
+
+    /** Menú en tinta invertida. from: la fila de donde se despliega. */
+    fun menu(title: String, items: List<Item>, from: View? = null) {
         val col = ui.col().apply { setPadding(0, ui.dp(20), 0, ui.dp(12)) }
         col.addView(ui.label(title, Ui.mix(ui.t.ink, ui.t.bg, .6f)).apply { setPadding(ui.dp(24), 0, ui.dp(24), ui.dp(10)) })
         var sheet: View? = null
@@ -46,7 +66,9 @@ class Sheets(private val ui: Ui) : FrameLayout(ui.ctx) {
             setPadding(ui.dp(24), 0, ui.dp(24), 0); minimumHeight = ui.dp(48)
             setOnClickListener { _ -> this@Sheets.removeView(sheet); it.run() } // ojo: aquí "this" es la fila
         }, lp(MATCH, WRAP))
-        sheet = bottom(ScrollView(context).apply { isVerticalScrollBarEnabled = false; addView(col) })
+        sheet = bottom(ScrollView(context).apply { isVerticalScrollBarEnabled = false; addView(col) }, from)
+        // las opciones se imprimen una tras otra
+        if (from != null) for (i in 0 until col.childCount) col.getChildAt(i).run { alpha = 0f; translationX = ui.dp(-14f); animate().alpha(1f).translationX(0f).setStartDelay(90L + i * 26).setDuration(150).start() }
     }
 
     fun ask(title: String, initial: String, kind: Int = 0, done: (String) -> Unit) {

@@ -74,7 +74,7 @@ class HomeActivity : Activity(), Shell, Desk {
         ui = Ui(this, currentTheme(this))
         home = HomePage(ui, signals, object : HomePage.Callback {
             override fun open(e: Entry, v: View) = App.repo.launch(e, v)
-            override fun favMenu(e: Entry) = appMenu(e, true)
+            override fun favMenu(e: Entry, v: View) = appMenu(e, v)
             override fun prompt() = openDrawer(Repo.STAR, true)
             override fun askAi() = console.askAi("")
             override fun focusMenu() = this@HomeActivity.focusMenu()
@@ -92,7 +92,7 @@ class HomeActivity : Activity(), Shell, Desk {
         }).apply { addView(home); addView(panel) }
         drawer = Drawer(ui, console, object : Drawer.Callback {
             override fun open(e: Entry, v: View) { App.repo.launch(e, v); drawer.postDelayed({ closeDrawer(false) }, 250) }
-            override fun menu(e: Entry) = appMenu(e, false)
+            override fun menu(e: Entry, v: View) = appMenu(e, v)
             override fun close() = closeDrawer(true)
             override fun section(s: Char) { if (drawer.visibility == View.VISIBLE) dial.point(s) }
             override fun favsAtHome() = home.favsShown
@@ -196,7 +196,7 @@ class HomeActivity : Activity(), Shell, Desk {
     private fun expandNotifications() { runCatching { Class.forName("android.app.StatusBarManager").getMethod("expandNotificationsPanel").invoke(getSystemService("statusbar")) } }
 
     // ── menús ──
-    private fun appMenu(e: Entry, fromHome: Boolean) {
+    private fun appMenu(e: Entry, from: View) {
         val favs = App.store.favs.orEmpty(); val at = favs.indexOf(e.key)
         val hidden = e.key in App.store.hidden
         fun setFavs(l: List<String>) { App.store.favs = l; home.refreshFavs(); home.post { if (drawer.visibility == View.VISIBLE) drawer.refresh() } }
@@ -216,7 +216,7 @@ class HomeActivity : Activity(), Shell, Desk {
         else Sheets.Item(tr("desinstalar", "uninstall"), hot = true) {
             runCatching { startActivity(Intent(Intent.ACTION_DELETE, Uri.fromParts("package", e.pkg, null)).putExtra(Intent.EXTRA_USER, e.user)) }
         }
-        sheets.menu(e.label, items)
+        sheets.menu(e.label, items, from)
     }
 
     private fun focusMenu() = sheets.menu(tr("inmersión: sin distracciones hasta salir a respirar", "dive: no distractions until you come up for air"),

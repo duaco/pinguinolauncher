@@ -10,6 +10,7 @@ Launcher para Android 12+ (hecho para el Galaxy S23 y S23 Ultra). Texto en vez d
 | Tocar el dial | abre el cajón en esa letra (★ = desde el principio) |
 | Jalar hacia arriba | la pantalla se estira como una liga; al llegar al punto truena y se abre la consola, donde siguen tus favoritos (08, 09…) y luego A–Z. Si sueltas antes, rebota |
 | Jalar hacia abajo | notificaciones |
+| Tocar o mantener una app | onda de píxeles desde el dedo; al mantener, la fila se carga de tinta y de ella se despliega su menú |
 | Izquierda | panel de módulos y widgets |
 | Mantener | ajustes; sobre una app, su menú; sobre el reloj, inmersión (foco) y cambiar reloj |
 | Doble toque | linterna (configurable) |

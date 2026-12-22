@@ -44,9 +44,11 @@ sh_ dumpsys activity activities | grep -m1 -E 'topResumedActivity|mResumedActivi
 
 sh_ input keyevent KEYCODE_HOME; sleep 4
 sh_ input swipe 540 1700 540 1500 200; sleep 1; dump | grep -qi "close ×" && bad "un jalón corto abrió la consola" || ok "un jalón corto rebota"
-sh_ "input motionevent DOWN 540 1500; input motionevent MOVE 540 1400; input motionevent MOVE 540 1300; input motionevent MOVE 540 1100; input motionevent MOVE 540 800"; shot 4-jalar 0; sh_ input motionevent UP 540 800; sleep 1
-dump | grep -qi "close ×" && bad "a 233 dp ya abrió" || ok "a 233 dp aún no abre"
-sh_ input swipe 540 1800 540 850 200; shot 4-consola 2
+sh_ "input motionevent DOWN 540 1500; input motionevent MOVE 540 1400; input motionevent MOVE 540 1300; input motionevent MOVE 540 1100; input motionevent MOVE 540 940"; shot 4-jalar 0; sh_ input motionevent UP 540 940; sleep 1
+dump | grep -qi "close ×" && bad "a 186 dp ya abrió" || ok "a 186 dp aún no abre"
+sh_ "input motionevent DOWN 540 1150; sleep 0.3"; shot 4b-presionada 0; sleep 1; shot 4c-menu 0; sh_ input motionevent UP 540 1150
+dump | grep -qiE "uninstall" && ok "mantener despliega el menú" || bad "mantener no abre el menú"; sh_ input keyevent KEYCODE_BACK; sleep 1
+sh_ input swipe 540 1800 540 1130 200; shot 4-consola 2
 dump | grep -qi "close ×" && ok "deslizar arriba abre la consola" || bad "deslizar arriba no abre la consola"
 T=$(dump | grep -o 'class="android.widget.EditText"[^>]*' | grep -o 'bounds="[^"]*"' | head -1 | grep -oE '[0-9]+' | xargs)
 set -- $T; sh_ input tap $(( ($1 + $3) / 2 )) $(( ($2 + $4) / 2 )); sleep 2
