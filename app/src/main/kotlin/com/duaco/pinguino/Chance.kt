@@ -18,6 +18,7 @@ import kotlin.math.sin
 class Chance(private val ui: Ui, private val coin: Boolean) : View(ui.ctx) {
     var result = 0; private set // dado: 1–6. moneda: 0 cara, 1 cruz
     var rolling = false; private set
+    private var thrown = false
     private var t = 1f; private var bounces = 0; private var from = 1; private var drift = 1f
     private var run: ValueAnimator? = null
     private val ink = ui.paint(ui.t.ink); private val bg = ui.paint(ui.t.bg); private val hot = ui.paint(ui.t.accent); private val faint = ui.paint(ui.t.faint)
@@ -32,7 +33,7 @@ class Chance(private val ui: Ui, private val coin: Boolean) : View(ui.ctx) {
 
     fun roll() {
         from = if (result == 0) 3 else result; result = if (coin) (0..1).random() else (1..6).random()
-        rolling = true; bounces = 0; drift = if (Math.random() < .5) -1f else 1f
+        thrown = true; t = 0f; rolling = true; bounces = 0; drift = if (Math.random() < .5) -1f else 1f
         contentDescription = null; ui.tick(this)
         run?.cancel()
         run = ValueAnimator.ofFloat(0f, 1f).setDuration(if (coin) 1700 else 1500).apply {
@@ -55,6 +56,7 @@ class Chance(private val ui: Ui, private val coin: Boolean) : View(ui.ctx) {
     }
 
     override fun onDraw(c: Canvas) {
+        if (!thrown) return // Android dibuja una vez antes del primer lanzamiento
         val w = width.toFloat(); val h = height.toFloat(); val cx = w / 2
         val size = minOf(w * .42f, h * .26f); val floor = h * .6f
         val up = height(t) * (floor - size * 1.1f).coerceAtMost(h * .42f)

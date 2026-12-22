@@ -427,6 +427,7 @@ class ScreenTest {
             File(System.getProperty("user.dir")!!).let { if (it.name == "app") it.parentFile else it }.resolve("shots/$n.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) } }
         for ((cmd, name) in listOf("dado" to "dado", "moneda" to "moneda")) {
             Console(a).exact("/$cmd")[0].run(); val v = (a.sheets.getChildAt(0) as android.view.ViewGroup).getChildAt(0) as Chance
+            Chance(Ui(a, currentTheme(a)), name == "moneda").apply { layout(0, 0, 900, 1800); draw(Canvas(Bitmap.createBitmap(900, 1800, Bitmap.Config.ARGB_8888))) } // Android dibuja antes del primer lanzamiento
             frames(420); assertTrue(v.rolling); snap("$name-1"); frames(660); snap("$name-2"); frames(380); snap("$name-3"); frames(700); assertFalse(v.rolling); snap("$name-4")
             assertTrue(v.contentDescription.startsWith(v.word)); val seen = HashSet<Int>()
             repeat(60) { v.roll(); seen += v.result }; assertEquals(if (name == "dado") (1..6).toSet() else setOf(0, 1), seen)

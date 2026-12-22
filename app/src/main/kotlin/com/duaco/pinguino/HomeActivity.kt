@@ -300,10 +300,10 @@ class HomeActivity : Activity(), Shell, Desk {
             }
         }
     }
-    internal fun offer(r: Updates.Release) = sheets.menu(tr("versión ", "version ") + r.name, listOf(
+    internal fun offer(r: Updates.Release) = sheets.menu(tr("versión ", "version ") + r.name + if (r.notes.isEmpty()) "" else " · " + r.notes, listOf(
         Sheets.Item(tr("instalar", "install"), if (r.size > 0) "${r.size / 1000} KB" else "", hot = true) { App.updates.install(this, r) },
         Sheets.Item(tr("descargar apk", "download apk"), tr("con el navegador", "in the browser")) { runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(BuildConfig.UPDATE_URL + "pinguino.apk"))) }.onFailure { App.repo.toast(tr("No hay navegador", "No browser found")) } },
-        Sheets.Item(tr("ver cambios", "see changes"), r.notes) { runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/duaco/pinguinolauncher/commits"))) } },
+        Sheets.Item(tr("ver cambios", "see changes"), "github") { runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/duaco/pinguinolauncher/commits"))) } },
         Sheets.Item(tr("ahora no", "not now")) { App.store.updateSkipped = r.code; home.refresh() }))
     override fun chance(coin: Boolean) { drawer.stay = true; drawer.hideKeys(); sheets.stage(Chance(ui, coin)) }
     override fun showHidden() { drawer.showHidden() }
