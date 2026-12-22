@@ -21,7 +21,7 @@ import java.util.Locale
 
 /**
  * La consola del cajón. Para agregar un comando: una línea en [Console.commands].
- * Como en el chat de un modelo, un símbolo abre su menú: / comandos, @ a quién, # ajustes del teléfono, ? Claude, + memo.
+ * Como en el chat de un modelo, un símbolo abre su menú: / comandos, @ a quién, # ajustes del teléfono, ? la IA elegida, + memo.
  * Los comandos también funcionan sin la barra: "/t 10" = "t 10".
  */
 /** fill: en vez de ejecutar, completa el texto de la consola. */
@@ -42,6 +42,7 @@ interface Shell {
     fun showHelp()
     fun showHidden()
     fun setClock(id: String)
+    fun setAi(id: String)
     fun house(t: Thing, o: Thing.Option)
 }
 
@@ -51,10 +52,7 @@ class Console(private val sh: Shell) {
     private fun view(url: String) = go(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
     private fun setting(a: String) = { go(Intent(a)); Unit }
 
-    fun askClaude(q: String) {
-        val i = Intent(Intent.ACTION_VIEW, Uri.parse("https://claude.ai/new" + if (q.isBlank()) "" else "?q=" + Uri.encode(q)))
-        runCatching { sh.ctx.startActivity(Intent(i).setPackage(Repo.CLAUDE).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.onFailure { go(i) }
-    }
+    fun askAi(q: String) = Ai.main().open(sh.ctx, q)
     private fun web(q: String) = runCatching {
         sh.ctx.startActivity(Intent(Intent.ACTION_WEB_SEARCH).putExtra(SearchManager.QUERY, q).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }.onFailure { view("https://www.google.com/search?q=" + Uri.encode(q)) }
@@ -75,7 +73,7 @@ class Console(private val sh: Shell) {
     }
 
     val commands: List<Command> = listOf(
-        Command("?", "pregúntale a Claude") { q -> Action(q, "claude") { askClaude(q) } },
+        Command("?", "pregúntale a tu IA") { q -> Action(q, Ai.main().id) { askAi(q) } },
         Command("+", "agrega al memo") { q -> Action(q, "memo") { App.store.addNote(q); sh.noteAdded() } },
         // tiempo
         Command("t", "temporizador, minutos", choices = nums(5, 10, 15, 30)) { a -> a.toIntOrNull()?.takeIf { it in 1..1440 }?.let { m -> Action("$m min", "temporizador") {
@@ -130,6 +128,7 @@ class Console(private val sh: Shell) {
         // pingüino
         Command("tema", "cambia los colores", choices = { Theme.all.map { it.id } }) { a -> Theme.all.firstOrNull { it.id.startsWith(normalize(a)) }?.let { t -> Action(t.id, "tema") { sh.setTheme(t.id) } } },
         Command("reloj", "cambia la carátula", choices = { Clocks.all.map { it.id } }) { a -> Clocks.all.firstOrNull { it.id.startsWith(normalize(a)) }?.let { d -> Action(d.id, "reloj") { sh.setClock(d.id) } } },
+        Command("ia", "quién responde a ?", choices = { Ai.all.map { it.id } }) { a -> Ai.all.firstOrNull { it.id.startsWith(normalize(a)) }?.let { i -> Action(i.id, "ia principal") { sh.setAi(i.id) } } },
         Command("wifi", "redes", false) { Action("wifi", "ajuste", run = setting(Settings.Panel.ACTION_WIFI)) },
         Command("bt", "bluetooth", false) { Action("bluetooth", "ajuste", run = setting(Settings.ACTION_BLUETOOTH_SETTINGS)) },
         Command("ocultas", "apps escondidas", false) { Action("apps ocultas", "pingüino") { sh.showHidden() } },
@@ -137,8 +136,9 @@ class Console(private val sh: Shell) {
         Command("ayuda", "todo lo que puedo hacer", false) { Action("comandos", "pingüino") { sh.showHelp() } },
     )
 
-    val targets = listOf(
-        Target("claude", "pregunta", ::askClaude),
+    /** La IA principal va primero; las demás siguen a mano. */
+    val targets get() = Ai.all.sortedBy { it !== Ai.main() }.map { ai -> Target(ai.id, "pregunta") { ai.open(sh.ctx, it) } } + services
+    private val services = listOf(
         Target("web", "busca en internet") { web(it) },
         Target("maps", "busca un lugar") { view("geo:0,0?q=" + enc(it)) },
         Target("youtube", "busca videos") { view("https://www.youtube.com/results?search_query=" + enc(it)) },
@@ -195,7 +195,7 @@ class Console(private val sh: Shell) {
     }
 
     /** Título del menú abierto, para el rótulo de arriba. */
-    fun menuName(raw: String) = when (raw.trimStart().firstOrNull()) { '/' -> "comandos"; '@' -> "enviar a"; '#' -> "ajustes del teléfono"; '?' -> "claude"; '+' -> "memo"; else -> null }
+    fun menuName(raw: String) = when (raw.trimStart().firstOrNull()) { '/' -> "comandos"; '@' -> "enviar a"; '#' -> "ajustes del teléfono"; '?' -> Ai.main().id; '+' -> "memo"; else -> null }
 
     private fun hits(name: String, q: String) = normalize(q).let { n -> n.isEmpty() || normalize(name).split(' ').any { it.startsWith(n) } || n.length > 2 && n in normalize(name) }
 
@@ -229,6 +229,7 @@ class Console(private val sh: Shell) {
     private fun mention(s: String): List<Action> {
         fun id(e: Entry) = e.norm.replace(" ", "")
         val word = normalize(s.substringBefore(' ')); val text = s.substringAfter(' ', "").trim()
+        val targets = targets
         val apps = App.repo.visible.filter { it.shortcut == null && targets.none { t -> t.id == id(it) } }
         if (' ' !in s) return targets.filter { hits(it.id, word) || word.length > 2 && hits(it.help, word) }.map { Action("@${it.id}", it.help, fill = "@${it.id} ") } +
             apps.filter { hits(it.label, word) || id(it).startsWith(word) }.sortedByDescending { App.store.use(it.key) }.take(if (word.isEmpty()) 12 else 8).map { Action("@${id(it)}", "enviar texto", fill = "@${id(it)} ") }
@@ -245,7 +246,7 @@ class Console(private val sh: Shell) {
     fun fallback(raw: String): List<Action> {
         val q = raw.trim()
         if (q.length < 2 || !q[0].isLetterOrDigit() && q[0] != '¿') return emptyList()
-        return listOf(Action(q, "claude") { askClaude(q) }, Action(q, "web") { web(q) })
+        return listOf(Action(q, Ai.main().id) { askAi(q) }, Action(q, "web") { web(q) })
     }
 
     companion object {

@@ -16,10 +16,12 @@ class Store(ctx: Context) {
     var themeNight get() = str("themeNight", "emperador"); set(v) = put("themeNight", v)
     var font get() = str("font", "pixel"); set(v) = put("font", v)
     var size get() = str("size", "M"); set(v) = put("size", v)
+    /** "" = todavía no elige */
+    var ai get() = str("ai", ""); set(v) = put("ai", v)
     var clock get() = str("clock", "lcd"); set(v) = put("clock", v)
     var swipeKeys get() = str("swipeKeys", "no"); set(v) = put("swipeKeys", v)
     var icons get() = str("icons", "1bit"); set(v) = put("icons", v)
-    var doubleTap get() = str("doubleTap", "luz"); set(v) = put("doubleTap", v)
+    var doubleTap get() = str("doubleTap", "luz").let { if (it == "claude") "ia" else it }; set(v) = put("doubleTap", v)
     var penguin get() = str("penguin", "sí"); set(v) = put("penguin", v)
     var haptics get() = str("haptics", "sí"); set(v) = put("haptics", v)
     var autoLaunch get() = str("autoLaunch", "no"); set(v) = put("autoLaunch", v)
@@ -100,7 +102,7 @@ class Store(ctx: Context) {
 
     private companion object {
         const val DEFAULT_PANEL = """[{"t":"m","id":"calendario"},{"t":"m","id":"casa"},{"t":"m","id":"nido"},{"t":"m","id":"luna","half":true},{"t":"m","id":"sistema","half":true},{"t":"m","id":"memo"},{"t":"m","id":"bitacora"},{"t":"m","id":"colonia"}]"""
-        val PORTABLE = setOf("themeDay", "themeNight", "font", "size", "clock", "swipeKeys", "icons", "doubleTap", "penguin", "haptics", "autoLaunch",
+        val PORTABLE = setOf("themeDay", "themeNight", "font", "size", "clock", "ai", "swipeKeys", "icons", "doubleTap", "penguin", "haptics", "autoLaunch",
             "habit", "favs", "hidden", "names", "use", "notes", "habitDays", "panel")
     }
 }

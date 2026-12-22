@@ -84,7 +84,7 @@ class Drawer(private val ui: Ui, private val console: Console, private val cb: C
                 override fun afterTextChanged(s: Editable) = refresh(true)
             })
         }
-        for ((k, name) in listOf("/" to "comandos", "@" to "enviar a", "#" to "ajustes", "?" to "claude", "+" to "memo")) keys.addView(ui.col(
+        for ((k, name) in listOf("/" to "comandos", "@" to "enviar a", "#" to "ajustes", "?" to Ai.main().id, "+" to "memo")) keys.addView(ui.col(
             ui.tv(k, 18f, ui.t.accent, ui.pixel).apply { gravity = Gravity.CENTER }, ui.tv(name, 10f, ui.t.dim, ui.pixel).apply { gravity = Gravity.CENTER; setPadding(0, ui.dp(5), 0, 0) }
         ).apply {
             gravity = Gravity.CENTER_HORIZONTAL; background = ui.box(ui.t.panel, 8f); setPadding(0, ui.dp(8), 0, ui.dp(8))

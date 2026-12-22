@@ -31,7 +31,7 @@ class HomePage(private val ui: Ui, private val sig: Signals, private val cb: Cal
         fun open(e: Entry, v: View)
         fun favMenu(e: Entry)
         fun prompt()
-        fun askClaude()
+        fun askAi()
         fun focusMenu()
         fun stopFocus()
     }
@@ -69,7 +69,7 @@ class HomePage(private val ui: Ui, private val sig: Signals, private val cb: Cal
         addView(ui.row(ui.tv("❯", 15f, ui.t.accent, ui.pixel), ui.tv("buscar, calcular, preguntar", 14f, ui.t.dim).apply { setPadding(ui.dp(10), 0, ui.dp(4), 0) }).apply {
             addView(cursor, lp(ui.dp(8), ui.dp(16)))
             contentDescription = "Buscar o preguntar"
-            setOnClickListener { cb.prompt() }; setOnLongClickListener { ui.tick(this, true); cb.askClaude(); true }
+            setOnClickListener { cb.prompt() }; setOnLongClickListener { ui.tick(this, true); cb.askAi(); true }
         }, lp(MATCH, ui.dp(44)))
     }
 

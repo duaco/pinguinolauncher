@@ -315,6 +315,24 @@ class ScreenTest {
         assertTrue(titles("+").contains("renovar pasaporte"))
     }
 
+    @Test fun iaPrincipal() {
+        App.store.doubleTap = "claude"; assertEquals("ia", App.store.doubleTap) // ajuste de versiones anteriores
+        start()
+        fun k() = Console(a)
+        fun next() = shadowOf(a).nextStartedActivity
+        assertEquals("claude", Ai.main().id)
+        k().exact("?hola mundo")[0].run(); next().let { assertEquals("https://claude.ai/new?q=hola%20mundo", it.dataString); assertEquals("com.anthropic.claude", it.`package`) }
+        k().exact("/ia gem")[0].run(); settle(); assertEquals("gemini", App.store.ai)
+        assertEquals("gemini", k().exact("?hola")[0].hint); assertEquals(listOf("gemini", "web"), k().fallback("clima").map { it.hint }); assertEquals("@gemini", k().exact("@")[0].title)
+        a.openDrawer(Repo.STAR, false); assertTrue(texts(a.drawer).any { it.text == "gemini" }); shot("ia-gemini"); a.closeDrawer(false)
+        k().exact("?hola mundo")[0].run()
+        next().let { assertEquals(Intent.ACTION_SEND, it.action); assertEquals("com.google.android.apps.bard", it.`package`); assertEquals("hola mundo", it.getStringExtra(Intent.EXTRA_TEXT)) }
+        assertEquals("hola mundo", a.getSystemService(android.content.ClipboardManager::class.java).primaryClip!!.getItemAt(0).text)
+        k().exact("@chatgpt hola")[0].run(); assertEquals("com.openai.chatgpt", next().`package`) // las demás siguen disponibles
+        a.openSettings(); tap("chatgpt"); settle(); assertEquals("chatgpt", Ai.main().id); shot("ia-ajustes"); a.sheets.clear()
+        shadowOf(RuntimeEnvironment.getApplication()).checkActivities(true); for (i in Ai.all) { i.open(a, "x"); i.open(a, "") } // sin apps ni navegador: avisa, no se cae
+    }
+
     @Test fun relojes() {
         start()
         val g = android.widget.LinearLayout(a).apply { orientation = android.widget.LinearLayout.VERTICAL }

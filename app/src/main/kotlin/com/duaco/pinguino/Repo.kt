@@ -113,7 +113,7 @@ class Repo(private val ctx: Context) {
             pkgOf(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_APP_MESSAGING)),
             pkgOf(Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA)),
             pkgOf(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://example.com"))),
-            CLAUDE, "com.spotify.music", "com.sec.android.gallery3d", "com.google.android.gm", "com.google.android.apps.maps")
+            Ai.main().pkg, "com.spotify.music", "com.sec.android.gallery3d", "com.google.android.gm", "com.google.android.apps.maps")
         return wanted.distinct().mapNotNull { p -> visible.firstOrNull { it.pkg == p }?.key }.take(6)
             .ifEmpty { visible.take(5).map { it.key } }
     }
@@ -151,6 +151,5 @@ class Repo(private val ctx: Context) {
 
     companion object {
         const val STAR = '★'
-        const val CLAUDE = "com.anthropic.claude"
     }
 }

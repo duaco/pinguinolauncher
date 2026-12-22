@@ -76,7 +76,7 @@ class HomeActivity : Activity(), Shell, Desk {
             override fun open(e: Entry, v: View) = App.repo.launch(e, v)
             override fun favMenu(e: Entry) = appMenu(e, true)
             override fun prompt() = openDrawer(Repo.STAR, true)
-            override fun askClaude() = console.askClaude("")
+            override fun askAi() = console.askAi("")
             override fun focusMenu() = this@HomeActivity.focusMenu()
             override fun stopFocus() { FocusReceiver.stop(this@HomeActivity); refresh() }
         })
@@ -87,7 +87,7 @@ class HomeActivity : Activity(), Shell, Desk {
             override fun pull(dy: Float, tension: Float, x: Float, y0: Float) = home.pull(dy, tension, x, y0)
             override fun let() = home.relax(true)
             override fun hold() { ui.tick(pager, true); openSettings() }
-            override fun doubleTap() { when (App.store.doubleTap) { "luz" -> toggleTorch(); "foco" -> startFocus(Wisdom.DIVE); "claude" -> console.askClaude("") } }
+            override fun doubleTap() { when (App.store.doubleTap) { "luz" -> toggleTorch(); "foco" -> startFocus(Wisdom.DIVE); "ia" -> console.askAi("") } }
             override fun page(i: Int) { dial.point(Repo.STAR); if (i == 1) panel.refresh() }
         }).apply { addView(home); addView(panel) }
         drawer = Drawer(ui, console, object : Drawer.Callback {
@@ -232,10 +232,11 @@ class HomeActivity : Activity(), Shell, Desk {
             contentDescription = "Reloj ${d.id}: ${d.about}"; setOnClickListener { ui.tick(it, true); setClock(d.id) }
         }, lp(MATCH, WRAP, b = ui.dp(10)))
     }
+    override fun setAi(id: String) { App.store.ai = id; rebuild(); App.repo.toast("Ahora responde ${Ai.main().name}") }
     override fun setClock(id: String) { App.store.clock = id; rebuild() }
 
     private fun addMenu() = sheets.menu("agregar al panel", buildList {
-        add(Sheets.Item("widget", "de claude o tus apps", hot = true) { pickWidget() })
+        add(Sheets.Item("widget", "de tus apps o de ${Ai.main().name}", hot = true) { pickWidget() })
         for (m in Modules.all) add(Sheets.Item(m.id, m.about) { App.store.panel = listOf(Store.Item("m", m.id)) + App.store.panel; loadPanel() })
     })
 
@@ -244,10 +245,10 @@ class HomeActivity : Activity(), Shell, Desk {
             .filter { it.widgetCategory and AppWidgetProviderInfo.WIDGET_CATEGORY_HOME_SCREEN != 0 }
         fun app(p: AppWidgetProviderInfo) = runCatching { packageManager.getApplicationLabel(p.activityInfo.applicationInfo).toString() }.getOrDefault(p.provider.packageName)
         val d = resources.displayMetrics.density
-        val groups = all.groupBy { it.provider.packageName }.values.sortedWith(compareBy({ it[0].provider.packageName != Repo.CLAUDE }, { normalize(app(it[0])) }))
+        val groups = all.groupBy { it.provider.packageName }.values.sortedWith(compareBy({ it[0].provider.packageName != Ai.main().pkg }, { normalize(app(it[0])) }))
         if (groups.isEmpty()) return App.repo.toast("Ninguna app ofrece widgets")
         sheets.menu("¿de qué app?", groups.map { g ->
-            Sheets.Item(app(g[0]), if (g.size == 1) "1 widget" else "${g.size} widgets", hot = g[0].provider.packageName == Repo.CLAUDE) {
+            Sheets.Item(app(g[0]), if (g.size == 1) "1 widget" else "${g.size} widgets", hot = g[0].provider.packageName == Ai.main().pkg) {
                 sheets.menu(app(g[0]), g.map { p ->
                     Sheets.Item(p.loadLabel(packageManager), "%.0f×%.0f".format(p.minWidth / d, p.minHeight / d)) {
                         widgets.start(p, true) { id -> if (id != null) { WidgetFlow.save(this, id); loadPanel(); pager.go(1) } }
@@ -306,7 +307,7 @@ class HomeActivity : Activity(), Shell, Desk {
         line("doble toque", App.store.doubleTap); line("mantener", "ajustes; sobre una app, su menú; sobre el reloj, inmersión y cambiar reloj"); line("pingüino", "tócalo, a veces dice algo útil")
         head("consola")
         line("/", "lista de comandos; también funcionan sin la barra"); line("@", "manda texto a un servicio o a una app, ej. @maps tacos")
-        line("#", "ajustes del teléfono, ej. #wifi"); line("?", "ideas y preguntas para Claude"); line("+", "anota; solo, muestra lo pendiente")
+        line("#", "ajustes del teléfono, ej. #wifi"); line("?", "ideas y preguntas para ${Ai.main().name}"); line("+", "anota; solo, muestra lo pendiente")
         line("15*4+2", "calcula; Intro copia el resultado"); line("10 km a mi", "convierte unidades")
         head("comandos")
         for (k in console.commands.filter { it.prefix[0].isLetter() }) line(k.prefix + if (k.needsArg) " …" else "", k.help)
@@ -370,8 +371,10 @@ class HomeActivity : Activity(), Shell, Desk {
         pick("tamaño", s.size, listOf("S", "M", "L"), true) { s.size = it }
         pick("iconos", s.icons, listOf("no", "1bit", "color"), true) { s.icons = it }
         pick("pingüino", s.penguin, listOf("sí", "no")) { s.penguin = it; home.strip.invalidate() }
+        head("inteligencia artificial")
+        pick("responde", Ai.main().id, Ai.all.map { it.id }, true) { s.ai = it }
         head("comportamiento")
-        pick("doble toque", s.doubleTap, listOf("no", "luz", "foco", "claude")) { s.doubleTap = it }
+        pick("doble toque", s.doubleTap, listOf("no", "luz", "foco", "ia")) { s.doubleTap = it }
         pick("teclado al deslizar arriba", s.swipeKeys, listOf("sí", "no")) { s.swipeKeys = it }
         pick("vibración", s.haptics, listOf("sí", "no")) { s.haptics = it }
         pick("autoabrir si hay uno", s.autoLaunch, listOf("sí", "no")) { s.autoLaunch = it }
