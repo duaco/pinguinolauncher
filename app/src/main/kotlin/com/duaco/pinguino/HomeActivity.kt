@@ -86,7 +86,7 @@ class HomeActivity : Activity(), Shell, Desk {
             override fun down() = expandNotifications()
             override fun hold() { ui.tick(pager, true); openSettings() }
             override fun doubleTap() { when (App.store.doubleTap) { "luz" -> toggleTorch(); "foco" -> startFocus(Wisdom.DIVE); "claude" -> console.askClaude("") } }
-            override fun page(i: Int) { if (i == 1) panel.refresh() }
+            override fun page(i: Int) { dial.point(Repo.STAR); if (i == 1) panel.refresh() }
         }).apply { addView(home); addView(panel) }
         drawer = Drawer(ui, console, object : Drawer.Callback {
             override fun open(e: Entry, v: View) { App.repo.launch(e, v); drawer.postDelayed({ closeDrawer(false) }, 250) }
