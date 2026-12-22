@@ -29,10 +29,10 @@ class Panel(private val ui: Ui, private val desk: Desk, private val onAdd: () ->
         isVerticalScrollBarEnabled = false; overScrollMode = OVER_SCROLL_NEVER; isFillViewport = true
         addView(ui.col().apply {
             setPadding(ui.dp(16), ui.dp(12), ui.dp(16), ui.dp(24))
-            addView(ui.row(ui.tv("PANEL", 40f, ui.t.ink, ui.pixel).apply { layoutParams = lp(0, WRAP, 1f) }, ui.block("+ agregar") { onAdd() }),
+            addView(ui.row(ui.tv("PANEL", 40f, ui.t.ink, ui.pixel).apply { layoutParams = lp(0, WRAP, 1f) }, ui.block(tr("+ agregar", "+ add")) { onAdd() }),
                 lp(MATCH, WRAP, l = ui.dp(6), b = ui.dp(16)))
             addView(flow, lp(MATCH, WRAP))
-            addView(ui.label("mantén presionado para mover o quitar").apply { gravity = android.view.Gravity.CENTER }, lp(MATCH, WRAP, t = ui.dp(18)))
+            addView(ui.label(tr("mantén presionado para mover o quitar", "hold to move or remove")).apply { gravity = android.view.Gravity.CENTER }, lp(MATCH, WRAP, t = ui.dp(18)))
         })
     }
 

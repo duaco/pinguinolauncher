@@ -19,14 +19,14 @@ class Ai(val id: String, val name: String, val pkg: String, private val home: St
         // no hay forma documentada de pasarles texto a Gemini ni a la app de ChatGPT: la pregunta también queda copiada
         if (q.isNotBlank() && id != "claude") {
             c.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("pregunta", q))
-            App.repo.toast("Pregunta copiada: si no aparece, pégala")
+            App.repo.toast(tr("Pregunta copiada: si no aparece, pégala", "Question copied: paste it if it doesn't show up"))
         }
         if (q.isBlank() && id != "claude" && launch()) return
         for (w in how) if (go(when (w) {
                 Way.LINK -> Intent(link).setPackage(pkg)
                 Way.SHARE -> Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, q).setPackage(pkg)
             })) return
-        if (!launch() && !go(link)) App.repo.toast("No pude abrir $name")
+        if (!launch() && !go(link)) App.repo.toast(tr("No pude abrir $name", "Couldn't open $name"))
     }
 
     companion object {

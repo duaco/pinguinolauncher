@@ -28,6 +28,8 @@ Busca apps, calcula (`15*4+2`) y convierte (`10 km a mi`). Como en el chat de un
 
 **Relojes:** lcd, flip, matriz, nixie, agujas, cinta, palabras y binario. Ajustes → reloj, o `reloj nixie` en la consola. Para crear otro: una clase `Face` y una línea en `Clocks.all` (`Faces.kt`).
 
+**Idioma:** español o inglés, según el teléfono (en cualquier otro idioma, inglés). En Android 13 o posterior puede ser distinto solo para el launcher: ajustes de Android → apps → Pingüino Launcher → idioma. En inglés los comandos también cambian (`/theme`, `/light`, `/help`), y con la barra sirven los nombres de ambos idiomas. Los textos van en pares: `tr("hola", "hello")`.
+
 **IA principal:** Claude, Gemini o ChatGPT. Ajustes → inteligencia artificial, o `/ia gemini`. Cambia `?`, la respuesta sugerida al buscar, mantener presionado el buscador y el doble toque. Las otras siguen en `@`. Gemini no tiene una forma documentada de recibir la pregunta: se le comparte y además queda copiada (igual en ChatGPT). Para agregar otra: una línea en `Ai.all`.
 
 **Widgets de Claude:** en la app de Claude, "Agregar a la pantalla de inicio"; o en el panel, `+ agregar` → *widget de una app* → Claude.

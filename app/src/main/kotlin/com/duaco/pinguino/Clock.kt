@@ -51,7 +51,7 @@ class DayStrip(private val ui: Ui) : View(ui.ctx) {
     private val accent = ui.paint(ui.t.accent); private val belly = ui.paint(ui.t.panel)
     private val txt = ui.paint(ui.t.dim, 9.5f)
 
-    init { contentDescription = "Tira del día" }
+    init { contentDescription = tr("Tira del día", "Day strip") }
 
     fun hop() {
         android.animation.ValueAnimator.ofFloat(0f, 1f, 0f, .5f, 0f).setDuration(520).apply {

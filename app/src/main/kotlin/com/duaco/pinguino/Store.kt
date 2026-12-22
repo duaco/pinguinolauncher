@@ -25,7 +25,7 @@ class Store(ctx: Context) {
     var penguin get() = str("penguin", "sí"); set(v) = put("penguin", v)
     var haptics get() = str("haptics", "sí"); set(v) = put("haptics", v)
     var autoLaunch get() = str("autoLaunch", "no"); set(v) = put("autoLaunch", v)
-    var habit get() = str("habit", "moverme"); set(v) = put("habit", v)
+    var habit get() = str("habit", tr("moverme", "move")); set(v) = put("habit", v)
     var focusUntil get() = str("focusUntil", "0").toLong(); set(v) = put("focusUntil", v.toString())
 
     /** null = primera vez */
@@ -91,7 +91,7 @@ class Store(ctx: Context) {
     fun export(): String = JSONObject().put("pinguino", 1).put("data", JSONObject(p.all.filterKeys { it in PORTABLE })).toString(2)
     fun import(json: String) {
         val root = JSONObject(json)
-        require(root.optInt("pinguino") == 1) { "No es un respaldo de Pingüino" }
+        require(root.optInt("pinguino") == 1) { tr("No es un respaldo de Pingüino", "Not a Pingüino backup") }
         val d = root.getJSONObject("data")
         val e = p.edit()
         for (k in PORTABLE) if (d.has(k)) e.putString(k, d.getString(k))

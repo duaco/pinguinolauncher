@@ -50,7 +50,7 @@ class DialView(private val ui: Ui, private val cb: Callback) : View(ui.ctx) {
     private val pad = ui.dp(20f)
 
     init {
-        contentDescription = "Dial de apps. Toca para abrir el cajón."
+        contentDescription = tr("Dial de apps. Toca para abrir el cajón.", "App dial. Tap to open the drawer.")
         setOnClickListener { cb.onRelease(Repo.STAR, true) } // TalkBack
     }
 
@@ -210,7 +210,7 @@ class TuneView(private val ui: Ui) : View(ui.ctx) {
         val x = ui.dp(24f)
         val s = section.toString()
         c.drawText(s, x - ui.dp(6f), ui.dp(16f) + big.textSize * .72f, big)
-        val head = if (section == Repo.STAR) "frecuentes" else "$total ${if (total == 1) "app" else "apps"}"
+        val head = if (section == Repo.STAR) tr("frecuentes", "most used") else "$total ${if (total == 1) "app" else "apps"}"
         c.drawText(head.uppercase(), width - x - small.measureText(head.uppercase()), ui.dp(30f), small)
         txt.textSize = minOf(ui.sp(25f), rowH * .66f)
         for ((i, e) in list.withIndex()) {
@@ -225,7 +225,7 @@ class TuneView(private val ui: Ui) : View(ui.ctx) {
         }
         if (total > list.size) {
             val y = height - deadZone - list.size * rowH - ui.dp(8f)
-            c.drawText("+${total - list.size} · SUELTA AQUÍ PARA VER TODAS", x, y, small)
+            c.drawText(tr("+${total - list.size} · SUELTA AQUÍ PARA VER TODAS", "+${total - list.size} · DROP HERE TO SEE ALL"), x, y, small)
         }
     }
 }

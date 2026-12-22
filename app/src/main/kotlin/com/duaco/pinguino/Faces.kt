@@ -31,15 +31,15 @@ abstract class Face(protected val ui: Ui) {
 
 object Clocks {
     class Def(val id: String, val about: String, val make: (Ui) -> Face)
-    val all = listOf(
-        Def("lcd", "casio, 7 segmentos", ::LcdFace),
-        Def("flip", "de paletas, aeropuerto", ::FlipFace),
-        Def("matriz", "puntos de led", ::DotFace),
-        Def("nixie", "tubos de neón", ::NixieFace),
-        Def("agujas", "análogo y digital", ::HandsFace),
-        Def("cinta", "sintonía de radio", ::TapeFace),
-        Def("palabras", "la hora hablada", ::WordFace),
-        Def("binario", "bcd: suma cada columna", ::BinaryFace),
+    val all get() = listOf(
+        Def("lcd", tr("casio, 7 segmentos", "casio, 7 segments"), ::LcdFace),
+        Def("flip", tr("de paletas, aeropuerto", "split-flap, airport"), ::FlipFace),
+        Def("matriz", tr("puntos de led", "led dots"), ::DotFace),
+        Def("nixie", tr("tubos de neón", "neon tubes"), ::NixieFace),
+        Def("agujas", tr("análogo y digital", "analog and digital"), ::HandsFace),
+        Def("cinta", tr("sintonía de radio", "radio tuning"), ::TapeFace),
+        Def("palabras", tr("la hora hablada", "time in words"), ::WordFace),
+        Def("binario", tr("bcd: suma cada columna", "bcd: add up each column"), ::BinaryFace),
     )
     fun of(id: String) = all.firstOrNull { it.id == id } ?: all[0]
 }

@@ -340,6 +340,31 @@ class ScreenTest {
         shadowOf(RuntimeEnvironment.getApplication()).checkActivities(true); for (i in Ai.all) { i.open(a, "x"); i.open(a, "") } // sin apps ni navegador: avisa, no se cae
     }
 
+    /** Con el teléfono en inglés no debe quedar nada en español (salvo los nombres de apps y notas de la prueba). */
+    @Test @Config(qualifiers = "en-rUS-w360dp-h780dp-xxhdpi") fun enIngles() {
+        App.store.notes = emptyList(); start()
+        val mine = names.map { it.lowercase() }
+        val es = Regex("[áéíóúñ¿¡]|\\b(el|la|los|las|una?|de|del|que|para|con|sin|por|tus?|todas?|cerrar|abrir|quitar|agregar|reloj|ajustes?|comandos|casa|luz|foco|elige|busca|cambia|hoy)\\b", RegexOption.IGNORE_CASE)
+        fun check(where: String, l: List<String>) { val bad = l.map { t -> mine.fold(t.lowercase().replace("pingüino", "")) { s, n -> s.replace(n, "") } }.filter { es.containsMatchIn(it) }; assertTrue("$where: $bad", bad.isEmpty()) }
+        fun view(where: String, v: View = a.window.decorView) {
+            fun all(v: View): List<String> = listOfNotNull((v as? android.widget.TextView)?.text?.toString(), (v as? android.widget.TextView)?.hint?.toString(), v.contentDescription?.toString()) +
+                if (v is android.view.ViewGroup) (0 until v.childCount).flatMap { all(v.getChildAt(it)) } else emptyList()
+            settle(); check(where, all(v)); shot("en-$where")
+        }
+        view("inicio"); a.pager.go(1, false); view("panel"); a.panel.scrollTo(0, 100000); view("panel-abajo"); a.pager.go(0, false)
+        a.openDrawer(Repo.STAR, false); view("cajon"); a.drawer.input.setText("/"); view("comandos"); a.closeDrawer(false)
+        a.openSettings(); view("ajustes"); a.sheets.clear(); a.showHelp(); view("ayuda"); a.sheets.clear()
+        val k = Console(a)
+        assertEquals(k.commands.size, k.commands.map { it.prefix }.toSet().size)
+        for (q in listOf("/", "@", "#", "?", "+") + k.commands.filter { it.needsArg }.map { "/${it.prefix} " }) check(q, k.exact(q).flatMap { listOf(it.title, it.hint) })
+        check("relojes", Clocks.all.flatMap { listOf(shown(it.id), it.about) } + Theme.all.map { shown(it.id) } + Modules.all.flatMap { listOf(shown(it.id), it.about) } + (0..60).map { Wisdom.say(it, a.signals) })
+        k.exact("/theme smoke")[0].run(); settle(); assertEquals("humo", App.store.themeDay)
+        k.exact("/reloj matr")[0].run(); settle(); assertEquals("matriz", App.store.clock) // el nombre en español también sirve con la barra
+        val i = org.json.JSONObject().put("friendly_name", "Lamp").put("brightness", 128)
+        Thing("light.x", "on", i).let { assertEquals("turn off", it.tap!!.text); assertEquals("50%", it.value) }
+        assertEquals("no signal", Thing("light.x", "unavailable", i).value); assertEquals("light", Thing.KIND["light"])
+    }
+
     @Test fun relojes() {
         start()
         val g = android.widget.LinearLayout(a).apply { orientation = android.widget.LinearLayout.VERTICAL }

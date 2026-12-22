@@ -62,30 +62,28 @@ abstract class Module(protected val ui: Ui, protected val desk: Desk, val height
 
 object Modules {
     class Def(val id: String, val about: String, val make: (Ui, Desk) -> Module)
-    val all = listOf(
-        Def("calendario", "el mes en curso", ::MonthModule),
+    val all get() = listOf(
+        Def("calendario", tr("el mes en curso", "this month"), ::MonthModule),
         Def("casa", "home assistant", ::CasaModule),
-        Def("nido", "un guijarro al día", ::NestModule),
-        Def("luna", "fase de esta noche", ::MoonModule),
-        Def("sistema", "batería, memoria y disco", ::SystemModule),
-        Def("memo", "notas rápidas", ::MemoModule),
-        Def("bitacora", "tus aperturas de hoy", ::LogModule),
-        Def("colonia", "autómata de Conway", ::ColonyModule),
-        Def("credo", "la filosofía del día", ::CreedModule),
+        Def("nido", tr("un guijarro al día", "a pebble a day"), ::NestModule),
+        Def("luna", tr("fase de esta noche", "tonight's phase"), ::MoonModule),
+        Def("sistema", tr("batería, memoria y disco", "battery, memory and storage"), ::SystemModule),
+        Def("memo", tr("notas rápidas", "quick notes"), ::MemoModule),
+        Def("bitacora", tr("tus aperturas de hoy", "apps you opened today"), ::LogModule),
+        Def("colonia", tr("autómata de Conway", "Conway's automaton"), ::ColonyModule),
+        Def("credo", tr("la filosofía del día", "philosophy of the day"), ::CreedModule),
     )
     fun of(id: String) = all.firstOrNull { it.id == id }
 }
 
-private val ES get() = Locale.getDefault()
-
 class MonthModule(ui: Ui, d: Desk) : Module(ui, d, 246) {
     override fun paint(c: Canvas, w: Float, h: Float) {
         val today = LocalDate.now(); val first = today.withDayOfMonth(1)
-        c.txt(today.month.getDisplayName(TextStyle.FULL_STANDALONE, ES).replaceFirstChar { it.uppercase() }, pad, ui.dp(32f), 18f)
+        c.txt(today.month.getDisplayName(TextStyle.FULL_STANDALONE, uiLocale).replaceFirstChar { it.uppercase() }, pad, ui.dp(32f), 18f)
         c.txt(today.year.toString(), w - pad, ui.dp(32f), 11f, dim, Paint.Align.RIGHT)
         val cw = (w - pad * 2) / 7; val y0 = ui.dp(60f); 
-        val start = java.time.temporal.WeekFields.of(ES).firstDayOfWeek
-        for (i in 0..6) c.txt(start.plus(i.toLong()).getDisplayName(TextStyle.NARROW, ES).uppercase(), pad + cw * (i + .5f), y0, 11f, dim, Paint.Align.CENTER)
+        val start = java.time.temporal.WeekFields.of(Locale.getDefault()).firstDayOfWeek
+        for (i in 0..6) c.txt(start.plus(i.toLong()).getDisplayName(TextStyle.NARROW, uiLocale).uppercase(), pad + cw * (i + .5f), y0, 11f, dim, Paint.Align.CENTER)
         val shift = (first.dayOfWeek.value - start.value + 7) % 7
         val rh = (h - y0 - ui.dp(14f)) / ((shift + today.lengthOfMonth() + 6) / 7)
         for (d in 1..today.lengthOfMonth()) {
@@ -108,8 +106,8 @@ class NestModule(ui: Ui, d: Desk) : Module(ui, d, 158) {
         val today = LocalDate.now(); val done = App.store.habitDays
         val n = streak(done, today.toEpochDay())
         c.txt(n.toString(), pad, ui.dp(58f), 46f); val nw = ink.measureText(n.toString())
-        c.txt(if (n == 1) "guijarro" else "guijarros", pad + nw + ui.dp(8f), ui.dp(58f), 18f)
-        c.fit(App.store.habit.uppercase() + " · RENOMBRAR", pad, ui.dp(80f), 11f, w - pad * 2, dim)
+        c.txt(if (n == 1) tr("guijarro", "pebble") else tr("guijarros", "pebbles"), pad + nw + ui.dp(8f), ui.dp(58f), 18f)
+        c.fit(App.store.habit.uppercase() + tr(" · RENOMBRAR", " · RENAME"), pad, ui.dp(80f), 11f, w - pad * 2, dim)
         val cw = (w - pad * 2) / 7; val y = ui.dp(112f); val r = minOf(cw * .36f, ui.dp(15f))
         for (i in 0..6) {
             val day = today.minusDays(6L - i); val x = pad + cw * (i + .5f); val ok = day.toEpochDay() in done
@@ -119,11 +117,11 @@ class NestModule(ui: Ui, d: Desk) : Module(ui, d, 158) {
             if (ok) { val p = ui.paint(ui.t.bg).apply { style = Paint.Style.STROKE; strokeWidth = ui.dp(1.8f) }
                 c.drawPath(Path().apply { moveTo(x - r * .35f, y + r * .02f); lineTo(x - r * .08f, y + r * .28f); lineTo(x + r * .4f, y - r * .26f) }, p) }
             else if (i == 6) c.drawOval(x - r, y - k, x + r, y + k, ui.paint(ui.t.ink).apply { style = Paint.Style.STROKE; strokeWidth = ui.dp(1.4f) })
-            c.txt(day.dayOfWeek.getDisplayName(TextStyle.NARROW, ES).uppercase(), x, h - ui.dp(12f), 11f, if (i == 6) ink else dim, Paint.Align.CENTER)
+            c.txt(day.dayOfWeek.getDisplayName(TextStyle.NARROW, uiLocale).uppercase(), x, h - ui.dp(12f), 11f, if (i == 6) ink else dim, Paint.Align.CENTER)
         }
     }
     override fun tap(x: Float, y: Float) {
-        if (y < ui.dp(88f)) { desk.ask("¿Qué quieres cumplir cada día?", App.store.habit) { if (it.isNotBlank()) { App.store.habit = it.trim(); invalidate() } }; return }
+        if (y < ui.dp(88f)) { desk.ask(tr("¿Qué quieres cumplir cada día?", "What do you want to do every day?"), App.store.habit) { if (it.isNotBlank()) { App.store.habit = it.trim(); invalidate() } }; return }
         val i = ((x - pad) / ((width - pad * 2) / 7)).toInt().coerceIn(0, 6)
         val day = LocalDate.now().minusDays(6L - i).toEpochDay()
         App.store.habitDays = App.store.habitDays.let { if (day in it) it - day else it + day }
@@ -145,7 +143,7 @@ class MoonModule(ui: Ui, d: Desk) : Module(ui, d, 158) {
             val edge = sqrt((r * r - y * y).toDouble()) * k
             if (if (m.phase < .5) x > edge else x < -edge) c.drawCircle(cx + x, cy + y, ui.dp(1.05f), ink)
         }
-        if (wide) { c.txt(m.name, cx + r + ui.dp(20f), cy, 18f); c.txt("${m.lit}% iluminada", cx + r + ui.dp(20f), cy + ui.dp(20f), 11f, dim) }
+        if (wide) { c.txt(m.name, cx + r + ui.dp(20f), cy, 18f); c.txt(tr("${m.lit}% iluminada", "${m.lit}% lit"), cx + r + ui.dp(20f), cy + ui.dp(20f), 11f, dim) }
         else { c.txt(m.name, w / 2, h - ui.dp(28f), 12f, ink, Paint.Align.CENTER); c.txt("${m.lit}%", w / 2, h - ui.dp(12f), 11f, dim, Paint.Align.CENTER) }
     }
 }
@@ -167,7 +165,7 @@ class SystemModule(ui: Ui, d: Desk) : Module(ui, d, 158) {
         fun bar(y: Float, name: String, free: Long, total: Long) {
             c.txt(name, pad, y, 11f, dim); c.txt("%.0f/%.0f GB".format((total - free) / 1e9, total / 1e9), w - pad, y, 11f, ink, Paint.Align.RIGHT)
         }
-        bar(ui.dp(120f), "RAM", ram.availMem, ram.totalMem); bar(ui.dp(140f), "DISCO", fs.availableBytes, fs.totalBytes)
+        bar(ui.dp(120f), "RAM", ram.availMem, ram.totalMem); bar(ui.dp(140f), tr("DISCO", "DISK"), fs.availableBytes, fs.totalBytes)
     }
     override fun tap(x: Float, y: Float) { runCatching { context.startActivity(Intent(Intent.ACTION_POWER_USAGE_SUMMARY)) } }
 }
@@ -180,9 +178,9 @@ class MemoModule(ui: Ui, d: Desk) : Module(ui, d, 0) {
     override fun paint(c: Canvas, w: Float, h: Float) {
         val notes = App.store.notes
         c.txt("Memo", pad, ui.dp(32f), 18f)
-        if (notes.any { it.done }) c.txt("LIMPIAR", w - pad - ui.dp(34f), ui.dp(31f), 11f, dim, Paint.Align.RIGHT)
+        if (notes.any { it.done }) c.txt(tr("LIMPIAR", "CLEAR"), w - pad - ui.dp(34f), ui.dp(31f), 11f, dim, Paint.Align.RIGHT)
         c.txt("+", w - pad, ui.dp(33f), 22f, accent, Paint.Align.RIGHT)
-        if (notes.isEmpty()) c.txt("nada pendiente", pad, top + ui.dp(20f), 14f, dim)
+        if (notes.isEmpty()) c.txt(tr("nada pendiente", "nothing pending"), pad, top + ui.dp(20f), 14f, dim)
         for ((i, n) in notes.take(8).withIndex()) {
             val y = top + rowH * i + rowH / 2; val s = ui.dp(5.5f)
             c.drawRect(pad, y - s, pad + s * 2, y + s, if (n.done) accent else ui.paint(ui.t.ink).apply { style = Paint.Style.STROKE; strokeWidth = ui.dp(1.4f) })
@@ -193,13 +191,13 @@ class MemoModule(ui: Ui, d: Desk) : Module(ui, d, 0) {
     override fun tap(x: Float, y: Float) {
         val notes = App.store.notes
         if (y < top) {
-            if (x > width - pad - ui.dp(28f)) desk.ask("Nuevo memo", "") { if (it.isNotBlank()) { App.store.addNote(it.trim()); refresh() } }
+            if (x > width - pad - ui.dp(28f)) desk.ask(tr("Nuevo memo", "New memo"), "") { if (it.isNotBlank()) { App.store.addNote(it.trim()); refresh() } }
             else if (x > width / 2 && notes.any { it.done }) { App.store.notes = notes.filter { !it.done }; refresh() }
             return
         }
         val i = ((y - top) / rowH).toInt()
         if (i in notes.indices) { App.store.notes = notes.mapIndexed { k, n -> if (k == i) Store.Note(n.text, !n.done) else n }; ui.tick(this, true); refresh() }
-        else if (notes.isEmpty()) desk.ask("Nuevo memo", "") { if (it.isNotBlank()) { App.store.addNote(it.trim()); refresh() } }
+        else if (notes.isEmpty()) desk.ask(tr("Nuevo memo", "New memo"), "") { if (it.isNotBlank()) { App.store.addNote(it.trim()); refresh() } }
     }
 }
 
@@ -207,9 +205,9 @@ class LogModule(ui: Ui, d: Desk) : Module(ui, d, 158) {
     override fun paint(c: Canvas, w: Float, h: Float) {
         val hours = App.store.launchesByHour(); val total = hours.sum(); val now = java.time.LocalTime.now().hour
         c.txt("$total", pad, ui.dp(44f), 32f); val tw = ink.measureText("$total")
-        c.txt("aperturas hoy", pad + tw + ui.dp(8f), ui.dp(44f), 13f, dim)
+        c.txt(tr("aperturas hoy", "opens today"), pad + tw + ui.dp(8f), ui.dp(44f), 13f, dim)
         val top = App.store.topToday().mapNotNull { (k, n) -> App.repo.byKey(k)?.let { "${it.label} $n" } }.take(3).joinToString(" · ")
-        c.fit(top.ifEmpty { "el día empieza en blanco" }, pad, ui.dp(66f), 12f, w - pad * 2, dim)
+        c.fit(top.ifEmpty { tr("el día empieza en blanco", "the day starts blank") }, pad, ui.dp(66f), 12f, w - pad * 2, dim)
         val step = (w - pad * 2) / 24; val base = h - ui.dp(28f); val max = maxOf(4, hours.max()); val room = ui.dp(48f)
         for (i in 0..23) {
             val x = pad + i * step; val bh = maxOf(ui.dp(2f), room * hours[i] / max)
@@ -227,8 +225,8 @@ class ColonyModule(ui: Ui, d: Desk) : Module(ui, d, 168) {
     override fun paint(c: Canvas, w: Float, h: Float) {
         val s = (w - pad * 2) / life.cols; val top = ui.dp(16f); val sy = minOf(s, (h - top - ui.dp(34f)) / life.rows)
         for (i in life.cells.indices) c.drawCircle(pad + s * (i % life.cols + .5f), top + sy * (i / life.cols + .5f), minOf(s, sy) * .36f, if (life.cells[i]) ink else faint)
-        c.txt("${life.cells.count { it }} pingüinos · día $age", pad, h - ui.dp(12f), 11f, dim)
-        c.txt(if (left > 0) "NUEVA" else "DAR CALOR", w - pad, h - ui.dp(12f), 11f, accent, Paint.Align.RIGHT)
+        c.txt(tr("${life.cells.count { it }} pingüinos · día $age", "${life.cells.count { it }} penguins · day $age"), pad, h - ui.dp(12f), 11f, dim)
+        c.txt(if (left > 0) tr("NUEVA", "NEW") else tr("DAR CALOR", "WARM UP"), w - pad, h - ui.dp(12f), 11f, accent, Paint.Align.RIGHT)
     }
     override fun tap(x: Float, y: Float) {
         if (left > 0) { life.seed(System.nanoTime()); age = 0; left = 150; invalidate() } else { left = 150; post(beat) }

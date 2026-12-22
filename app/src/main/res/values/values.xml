@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Pingüino Launcher</string>
+    <string name="app_name" translatable="false">Pingüino Launcher</string>
+    <string name="notif_name">Pingüino · badges and music</string>
     <color name="papel">#F0ECE2</color>
     <color name="icono">#1D1C1A</color>
     <style name="Pinguino" parent="android:Theme.Material.Light.NoActionBar">

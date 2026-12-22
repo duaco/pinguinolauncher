@@ -40,7 +40,7 @@ object Calc {
     fun eval(input: String): String? {
         val forced = input.startsWith("=")
         val s = input.removePrefix("=").lowercase(Locale.ROOT).replace(" ", "").replace(',', '.')
-            .replace("raiz", "r").replace("pi", "p").replace('x', '*').replace('×', '*').replace('÷', '/')
+            .replace("raiz", "r").replace("sqrt", "r").replace("pi", "p").replace('x', '*').replace('×', '*').replace('÷', '/')
         if (s.isEmpty() || s.none { it.isDigit() || it == 'p' }) return null
         if (!forced && (!s.first().let { it.isDigit() || it in "(-.r" } || OPS.find(s.drop(1)) == null)) return null
         if (s.any { !it.isDigit() && it !in "+-*/^%().rp" }) return null
@@ -82,13 +82,14 @@ object Calc {
 class Moon(ms: Long) {
     val phase: Double = (((ms - NEW_MOON) / 86_400_000.0) / SYNODIC).let { it - Math.floor(it) }
     val lit: Int = Math.round((1 - cos(2 * PI * phase)) / 2 * 100).toInt()
-    val name: String = NAMES[Math.floor(phase * 8 + .5).toInt() % 8]
+    val name: String = (if (spanish) NAMES else NAMES_EN)[Math.floor(phase * 8 + .5).toInt() % 8]
 
     private companion object {
         const val SYNODIC = 29.530588853
         const val NEW_MOON = 947_182_440_000L // 2000-01-06 18:14 UTC
         val NAMES = arrayOf("luna nueva", "luna creciente", "cuarto creciente", "gibosa creciente",
             "luna llena", "gibosa menguante", "cuarto menguante", "luna menguante")
+        val NAMES_EN = arrayOf("new moon", "waxing crescent", "first quarter", "waxing gibbous", "full moon", "waning gibbous", "last quarter", "waning crescent")
     }
 }
 
@@ -128,9 +129,16 @@ class Life(val cols: Int, val rows: Int) {
 private val NUMS = ("cero,una,dos,tres,cuatro,cinco,seis,siete,ocho,nueve,diez,once,doce,trece,catorce,quince,dieciséis,diecisiete,dieciocho,diecinueve,veinte," +
     "veintiuno,veintidós,veintitrés,veinticuatro,veinticinco,veintiséis,veintisiete,veintiocho,veintinueve").split(",")
 
+private val NUMS_EN = "zero,one,two,three,four,five,six,seven,eight,nine,ten,eleven,twelve,thirteen,fourteen,fifteen,sixteen,seventeen,eighteen,nineteen".split(",")
+
 /** La hora como se dice: ("son las tres", "y cuarto", "de la tarde"). */
 fun spoken(h: Int, m: Int): Triple<String, String, String> {
     val n = (h + 11) % 12 + 1
+    if (!spanish) {
+        fun say(v: Int) = if (v < 20) NUMS_EN[v] else listOf("twenty", "thirty", "forty", "fifty")[v / 10 - 2] + if (v % 10 == 0) "" else "-" + NUMS_EN[v % 10]
+        return Triple("it's ${NUMS_EN[n]}", when (m) { 0 -> "o'clock"; in 1..9 -> "oh " + say(m); else -> say(m) },
+            when (h) { in 0..11 -> "in the morning"; in 12..16 -> "in the afternoon"; in 17..20 -> "in the evening"; else -> "at night" })
+    }
     fun min(v: Int): String = when {
         v == 1 -> "uno"; v < 30 -> NUMS[v]
         else -> listOf("treinta", "cuarenta", "cincuenta")[v / 10 - 3] + if (v % 10 == 0) "" else " y " + min(v % 10)

@@ -17,7 +17,6 @@ import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.time.temporal.IsoFields
 import java.util.Calendar
-import java.util.Locale
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
@@ -66,9 +65,9 @@ class HomePage(private val ui: Ui, private val sig: Signals, private val cb: Cal
         addView(music, lp(MATCH, WRAP))
         addView(favs, lp(MATCH, 0, 1f, t = ui.dp(6), b = ui.dp(8)))
         val cursor = View(context).apply { background = ui.box(ui.t.accent, 0f) }; favs.clipChildren = false
-        addView(ui.row(ui.tv("❯", 15f, ui.t.accent, ui.pixel), ui.tv("buscar, calcular, preguntar", 14f, ui.t.dim).apply { setPadding(ui.dp(10), 0, ui.dp(4), 0) }).apply {
+        addView(ui.row(ui.tv("❯", 15f, ui.t.accent, ui.pixel), ui.tv(tr("buscar, calcular, preguntar", "search, calculate, ask"), 14f, ui.t.dim).apply { setPadding(ui.dp(10), 0, ui.dp(4), 0) }).apply {
             addView(cursor, lp(ui.dp(8), ui.dp(16)))
-            contentDescription = "Buscar o preguntar"
+            contentDescription = tr("Buscar o preguntar", "Search or ask")
             setOnClickListener { cb.prompt() }; setOnLongClickListener { ui.tick(this, true); cb.askAi(); true }
         }, lp(MATCH, ui.dp(44)))
     }
@@ -77,7 +76,7 @@ class HomePage(private val ui: Ui, private val sig: Signals, private val cb: Cal
 
     /** Cada minuto y al volver. */
     fun refresh() {
-        val today = LocalDate.now(); val loc = Locale.getDefault()
+        val today = LocalDate.now(); val loc = uiLocale
         date.text = today.format(DateTimeFormatter.ofPattern("EEE d MMM", loc)).replace(".", "").uppercase(loc) + " · S" + today.get(IsoFields.WEEK_OF_WEEK_BASED_YEAR)
         val b = sig.battery
         batt.text = (if (sig.charging) "+" else "") + "$b%"; batt.setTextColor(if (b < 20 && !sig.charging) ui.t.accent else ui.t.dim)
@@ -112,9 +111,9 @@ class HomePage(private val ui: Ui, private val sig: Signals, private val cb: Cal
         statusKind = 0
         status.text = when {
             speech != null -> speech
-            focusing -> "bajo el agua. toca el reloj para salir a respirar."
-            ev != null && (al == null || ev.at < al) -> { statusKind = 2; "${ev.title} en ${duration(ev.at - now)}" }
-            al != null && al - now < 24 * 3_600_000L -> { statusKind = 1; "próxima alarma en ${duration(al - now)}" }
+            focusing -> tr("bajo el agua. toca el reloj para salir a respirar.", "underwater. tap the clock to come up for air.")
+            ev != null && (al == null || ev.at < al) -> { statusKind = 2; tr("${ev.title} en ${duration(ev.at - now)}", "${ev.title} in ${duration(ev.at - now)}") }
+            al != null && al - now < 24 * 3_600_000L -> { statusKind = 1; tr("próxima alarma en ${duration(al - now)}", "next alarm in ${duration(al - now)}") }
             else -> Wisdom.creedOfDay()
         }
         status.setTextColor(if (speech != null) ui.t.ink else ui.t.dim)
@@ -223,7 +222,7 @@ class HomePage(private val ui: Ui, private val sig: Signals, private val cb: Cal
                     if (n > 0) addView(ui.tv(" ${minOf(n, 99)} ", 12f, ui.t.bg, ui.pixel).apply {
                         background = ui.box(ui.t.accent, 4f); setPadding(ui.dp(2), ui.dp(3), ui.dp(2), ui.dp(3)); minWidth = ui.dp(20); gravity = Gravity.CENTER
                     }, lp(WRAP, WRAP, l = ui.dp(10)))
-                    contentDescription = e.label + if (n > 0) ", $n notificaciones" else ""
+                    contentDescription = e.label + if (n > 0) tr(", $n notificaciones", ", $n notifications") else ""
                     setOnClickListener { cb.open(e, this) }
                     setOnLongClickListener { ui.tick(this, true); cb.favMenu(e); true }
                 })

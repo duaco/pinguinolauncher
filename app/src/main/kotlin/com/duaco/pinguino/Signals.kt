@@ -91,7 +91,7 @@ class Signals(private val c: Context) {
         return runCatching {
             Instances.query(c.contentResolver, arrayOf(Instances.TITLE, Instances.BEGIN, Instances.ALL_DAY), from, to)?.use { q ->
                 val out = ArrayList<Event>()
-                while (q.moveToNext()) if (q.getInt(2) == 0 && q.getLong(1) >= from) out += Event(q.getString(0) ?: "evento", q.getLong(1))
+                while (q.moveToNext()) if (q.getInt(2) == 0 && q.getLong(1) >= from) out += Event(q.getString(0) ?: tr("evento", "event"), q.getLong(1))
                 out.sortedBy { it.at }
             }
         }.getOrNull().orEmpty()

@@ -22,10 +22,10 @@ class PinActivity : Activity() {
         val ui = Ui(this, currentTheme(this))
         paintBars(window, ui.t)
         setContentView(ui.col(
-            ui.label(if (widget) "nuevo widget" else "nuevo atajo", ui.t.accent),
-            ui.tv(name ?: "sin nombre", 28f).apply { maxLines = 3; setPadding(0, ui.dp(10), 0, ui.dp(8)) },
-            ui.tv(if (widget) "Irá arriba del panel." else "Irá a tus apps del inicio.", 14f, ui.t.dim),
-            ui.row(ui.block("agregar") { accept(req, widget) }, ui.block("cancelar", false) { finish() }.apply { layoutParams = lp(WRAP, WRAP, l = ui.dp(12)) })
+            ui.label(if (widget) tr("nuevo widget", "new widget") else tr("nuevo atajo", "new shortcut"), ui.t.accent),
+            ui.tv(name ?: tr("sin nombre", "unnamed"), 28f).apply { maxLines = 3; setPadding(0, ui.dp(10), 0, ui.dp(8)) },
+            ui.tv(if (widget) tr("Irá arriba del panel.", "It goes at the top of the panel.") else tr("Irá a tus apps del inicio.", "It goes with your home apps."), 14f, ui.t.dim),
+            ui.row(ui.block(tr("agregar", "add")) { accept(req, widget) }, ui.block(tr("cancelar", "cancel"), false) { finish() }.apply { layoutParams = lp(WRAP, WRAP, l = ui.dp(12)) })
                 .apply { setPadding(0, ui.dp(28), 0, 0) },
         ).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(ui.dp(28), 0, ui.dp(28), 0); setBackgroundColor(ui.t.bg) })
     }

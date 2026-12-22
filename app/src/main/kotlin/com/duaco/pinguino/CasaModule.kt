@@ -27,12 +27,12 @@ class CasaModule(ui: Ui, d: Desk) : Module(ui, d, 0) {
     override fun onVisibilityAggregated(v: Boolean) { super.onVisibilityAggregated(v); removeCallbacks(poll); if (v) poll.run() }
 
     override fun paint(c: Canvas, w: Float, h: Float) {
-        c.txt("Casa", pad, ui.dp(32f), 18f)
-        if (!casa.ready) { c.txt("►", w - pad, ui.dp(33f), 14f, accent, Paint.Align.RIGHT); c.fit("conectar con home assistant", pad, top + ui.dp(20f), 14f, w - pad * 2, dim); return }
-        val x0 = pad + ink.measureText("Casa") + ui.dp(12f)
+        c.txt(tr("Casa", "Home"), pad, ui.dp(32f), 18f)
+        if (!casa.ready) { c.txt("►", w - pad, ui.dp(33f), 14f, accent, Paint.Align.RIGHT); c.fit(tr("conectar con home assistant", "connect to home assistant"), pad, top + ui.dp(20f), 14f, w - pad * 2, dim); return }
+        val x0 = pad + ink.measureText(tr("Casa", "Home")) + ui.dp(12f)
         casa.problem?.let { c.fit(it, x0, ui.dp(31f), 11f, w - x0 - pad - ui.dp(62f), accent) }
-        c.txt("AJUSTAR", w - pad, ui.dp(31f), 11f, dim, Paint.Align.RIGHT)
-        if (ids.isEmpty()) { c.txt("elige qué quieres ver aquí", pad, top + ui.dp(20f), 14f, dim); return }
+        c.txt(tr("AJUSTAR", "EDIT"), w - pad, ui.dp(31f), 11f, dim, Paint.Align.RIGHT)
+        if (ids.isEmpty()) { c.txt(tr("elige qué quieres ver aquí", "choose what to show here"), pad, top + ui.dp(20f), 14f, dim); return }
         for ((i, id) in ids.withIndex()) {
             val y = top + rowH * i + rowH / 2; val s = ui.dp(5.5f)
             val t = casa.states[id]
@@ -59,44 +59,44 @@ class CasaModule(ui: Ui, d: Desk) : Module(ui, d, 0) {
     }
 
     private fun settings() = desk.menu(casa.url.substringAfter("://"), listOf(
-        Sheets.Item("elegir dispositivos", "${ids.size}/${Casa.MAX}") { choose() },
-        Sheets.Item("abrir home assistant") { open(casa.url) },
-        Sheets.Item("cambiar conexión") { askAddress() },
-        Sheets.Item("desconectar", "borra el token", hot = true) { casa.forget() },
+        Sheets.Item(tr("elegir dispositivos", "choose devices"), "${ids.size}/${Casa.MAX}") { choose() },
+        Sheets.Item(tr("abrir home assistant", "open home assistant")) { open(casa.url) },
+        Sheets.Item(tr("cambiar conexión", "change connection")) { askAddress() },
+        Sheets.Item(tr("desconectar", "disconnect"), tr("borra el token", "deletes the token"), hot = true) { casa.forget() },
     ))
 
-    private fun open(url: String) { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }.onFailure { App.repo.toast("No hay navegador") } }
+    private fun open(url: String) { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }.onFailure { App.repo.toast(tr("No hay navegador", "No browser found")) } }
 
-    private fun askAddress() = desk.ask("Dirección, ej. 192.168.1.10 o tu-casa.ui.nabu.casa", casa.url, InputType.TYPE_TEXT_VARIATION_URI) { raw ->
+    private fun askAddress() = desk.ask(tr("Dirección, ej. 192.168.1.10 o tu-casa.ui.nabu.casa", "Address, e.g. 192.168.1.10 or your-home.ui.nabu.casa"), casa.url, InputType.TYPE_TEXT_VARIATION_URI) { raw ->
         val url = Casa.address(raw)
-        if (url == null) { if (raw.isNotBlank()) App.repo.toast("Dirección no válida. Fuera de tu red debe ser https") }
-        else desk.menu("token de acceso de larga duración", listOf(
-            Sheets.Item("pegar token", "ya lo tengo", hot = true) { askToken(url) },
-            Sheets.Item("crear uno", "perfil → seguridad, al final") { open("$url/profile/security"); askToken(url) },
+        if (url == null) { if (raw.isNotBlank()) App.repo.toast(tr("Dirección no válida. Fuera de tu red debe ser https", "Invalid address. Outside your network it must be https")) }
+        else desk.menu(tr("token de acceso de larga duración", "long-lived access token"), listOf(
+            Sheets.Item(tr("pegar token", "paste token"), tr("ya lo tengo", "I have one"), hot = true) { askToken(url) },
+            Sheets.Item(tr("crear uno", "create one"), tr("perfil → seguridad, al final", "profile → security, at the bottom")) { open("$url/profile/security"); askToken(url) },
         ))
     }
 
-    private fun askToken(url: String) = desk.ask("Pega el token", "", InputType.TYPE_TEXT_VARIATION_PASSWORD) { t ->
-        if (t.isNotBlank()) casa.connect(url, t.filterNot { it.isWhitespace() }) { e -> if (e == null) choose() else App.repo.toast("No se conectó: $e") }
+    private fun askToken(url: String) = desk.ask(tr("Pega el token", "Paste the token"), "", InputType.TYPE_TEXT_VARIATION_PASSWORD) { t ->
+        if (t.isNotBlank()) casa.connect(url, t.filterNot { it.isWhitespace() }) { e -> if (e == null) choose() else App.repo.toast(tr("No se conectó: $e", "Couldn't connect: $e")) }
     }
 
     private fun choose() {
-        App.repo.toast("Buscando dispositivos…")
-        casa.all { list, e -> if (list == null) App.repo.toast("No se pudo: $e") else if (isAttachedToWindow) picker(list) }
+        App.repo.toast(tr("Buscando dispositivos…", "Looking for devices…"))
+        casa.all { list, e -> if (list == null) App.repo.toast(tr("No se pudo: $e", "Failed: $e")) else if (isAttachedToWindow) picker(list) }
     }
 
-    private fun picker(all: List<Thing>) = desk.page("Casa") { col, _ ->
+    private fun picker(all: List<Thing>) = desk.page(tr("Casa", "Home")) { col, _ ->
         val results = ui.col()
         val count = ui.label("")
         val input = EditText(context).apply {
             background = ui.box(ui.t.bg, 12f, ui.t.dim); setPadding(ui.dp(14), 0, ui.dp(14), 0); isSingleLine = true
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
-            typeface = ui.text; setTextSize(0, ui.sp(16f)); setTextColor(ui.t.ink); setHintTextColor(ui.t.dim); hint = "filtrar: luz, sala, temperatura"
+            typeface = ui.text; setTextSize(0, ui.sp(16f)); setTextColor(ui.t.ink); setHintTextColor(ui.t.dim); hint = tr("filtrar: luz, sala, temperatura", "filter: light, kitchen, temperature")
         }
         fun draw() {
             val words = normalize(input.text.toString()).split(' ').filter { it.isNotEmpty() }
             val now = casa.chosen
-            count.text = "${now.size} DE ${Casa.MAX} · ${all.size} DISPONIBLES"
+            count.text = tr("${now.size} DE ${Casa.MAX} · ${all.size} DISPONIBLES", "${now.size} OF ${Casa.MAX} · ${all.size} AVAILABLE")
             results.removeAllViews()
             // los elegidos primero; el resto se filtra
             val found = all.filter { t -> words.all { it in normalize("${t.name} ${t.id} ${Thing.KIND[t.domain]}") } }
@@ -108,15 +108,15 @@ class CasaModule(ui: Ui, d: Desk) : Module(ui, d, 0) {
                     ui.tv(t.name, 16f).apply { layoutParams = lp(0, WRAP, 1f) },
                     ui.tv(Thing.KIND[t.domain] ?: t.domain, 11f, ui.t.dim, ui.pixel).apply { layoutParams = lp(WRAP, WRAP, l = ui.dp(10)) },
                 ).apply {
-                    minimumHeight = ui.dp(46); contentDescription = t.name + if (on) ", elegido" else ""
+                    minimumHeight = ui.dp(46); contentDescription = t.name + if (on) tr(", elegido", ", selected") else ""
                     setOnClickListener {
-                        if (!on && now.size >= Casa.MAX) App.repo.toast("Máximo ${Casa.MAX}: quita uno primero")
+                        if (!on && now.size >= Casa.MAX) App.repo.toast(tr("Máximo ${Casa.MAX}: quita uno primero", "${Casa.MAX} at most: remove one first"))
                         else { casa.chosen = if (on) now - t.id else now + t.id; if (!on) casa.states[t.id] = t; ui.tick(it); draw() }
                     }
                 }, lp(MATCH, WRAP))
             }
-            if (found.size > LIMIT) results.addView(ui.label("y ${found.size - LIMIT} más: escribe para filtrar"), lp(MATCH, WRAP, t = ui.dp(10)))
-            if (found.isEmpty()) results.addView(ui.label("nada con ese nombre"), lp(MATCH, WRAP, t = ui.dp(10)))
+            if (found.size > LIMIT) results.addView(ui.label(tr("y ${found.size - LIMIT} más: escribe para filtrar", "and ${found.size - LIMIT} more: type to filter")), lp(MATCH, WRAP, t = ui.dp(10)))
+            if (found.isEmpty()) results.addView(ui.label(tr("nada con ese nombre", "nothing by that name")), lp(MATCH, WRAP, t = ui.dp(10)))
         }
         input.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence, a: Int, b: Int, c: Int) = Unit
@@ -132,7 +132,7 @@ class CasaModule(ui: Ui, d: Desk) : Module(ui, d, 0) {
         /** Ejecuta; si puede abrir tu casa, pregunta antes. */
         fun act(desk: Desk, t: Thing, o: Thing.Option) {
             val go = { App.casa.run(t.id, o.call) { App.repo.toast("${t.name}: $it") } }
-            if (!o.risky) go() else desk.menu("¿seguro? ${t.name}", listOf(Sheets.Item("sí, ${o.text}", hot = true) { go() }, Sheets.Item("cancelar") {}))
+            if (!o.risky) go() else desk.menu(tr("¿seguro? ${t.name}", "are you sure? ${t.name}"), listOf(Sheets.Item(tr("sí, ${o.text}", "yes, ${o.text}"), hot = true) { go() }, Sheets.Item(tr("cancelar", "cancel")) {}))
         }
     }
 }

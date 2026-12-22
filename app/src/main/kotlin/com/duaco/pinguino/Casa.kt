@@ -99,13 +99,13 @@ class Casa(ctx: Context) {
         }
 
         fun explain(e: Throwable) = when {
-            e is Failure && e.code == 401 -> "el token no es válido"
-            e is Failure && e.code == 403 -> "home assistant bloqueó el acceso"
-            e is Failure && e.code in 300..399 -> "la dirección redirige: revísala"
-            e is Failure -> "home assistant respondió ${e.code}"
-            e is javax.net.ssl.SSLException -> "certificado no válido"
-            e is IOException -> "no llego a tu casa"
-            else -> "respuesta que no entiendo"
+            e is Failure && e.code == 401 -> tr("el token no es válido", "the token isn't valid")
+            e is Failure && e.code == 403 -> tr("home assistant bloqueó el acceso", "home assistant blocked access")
+            e is Failure && e.code in 300..399 -> tr("la dirección redirige: revísala", "the address redirects: check it")
+            e is Failure -> tr("home assistant respondió ${e.code}", "home assistant answered ${e.code}")
+            e is javax.net.ssl.SSLException -> tr("certificado no válido", "invalid certificate")
+            e is IOException -> tr("no llego a tu casa", "can't reach your home")
+            else -> tr("respuesta que no entiendo", "unexpected response")
         }
 
         /**
@@ -149,39 +149,39 @@ class Thing(val id: String, val state: String, val attrs: JSONObject) {
     private val guarded = domain == "lock" || domain == "cover" && kind in setOf("garage", "gate", "door")
 
     val value: String = when {
-        offline -> "sin señal"
+        offline -> word("unavailable")
         state == "unknown" && domain !in setOf("scene", "button", "input_button") -> "?"
         domain in setOf("scene", "script", "button", "input_button") && state != "on" -> "►"
-        domain == "light" && on -> num("brightness")?.let { "${Math.round(it / 255 * 100).coerceAtLeast(1)}%" } ?: "sí"
-        domain == "climate" -> listOfNotNull(num("current_temperature")?.let { short(it) + "°" }, if (state == "off") "no" else num("temperature")?.let { "→ " + short(it) + "°" }).joinToString(" ").ifEmpty { word(state) }
-        domain == "cover" && state == "open" -> num("current_position")?.takeIf { it < 100 }?.let { "${short(it)}%" } ?: "abierta"
+        domain == "light" && on -> num("brightness")?.let { "${Math.round(it / 255 * 100).coerceAtLeast(1)}%" } ?: word("on")
+        domain == "climate" -> listOfNotNull(num("current_temperature")?.let { short(it) + "°" }, if (state == "off") word("off") else num("temperature")?.let { "→ " + short(it) + "°" }).joinToString(" ").ifEmpty { word(state) }
+        domain == "cover" && state == "open" -> num("current_position")?.takeIf { it < 100 }?.let { "${short(it)}%" } ?: word("open")
         domain == "sensor" -> (state.toDoubleOrNull()?.let(::short) ?: state) + attrs.optString("unit_of_measurement").let { if (it.isEmpty()) "" else if (it[0] in "%°") it else " $it" }
-        domain == "binary_sensor" && kind in setOf("door", "window", "opening", "garage_door") -> if (on) "abierta" else "cerrada"
-        domain == "media_player" && on -> attrs.optString("media_title").ifBlank { "suena" }
+        domain == "binary_sensor" && kind in setOf("door", "window", "opening", "garage_door") -> word(if (on) "open" else "closed")
+        domain == "media_player" && on -> attrs.optString("media_title").ifBlank { word("playing") }
         else -> word(state)
     }
 
     /** Lo que hace un toque. null = solo se mira. */
     val tap: Option? = when {
         offline -> null
-        domain in setOf("light", "switch", "fan", "input_boolean", "humidifier", "siren", "automation") -> Option(if (on) "apagar" else "encender", "", Casa.Call("homeassistant", "toggle"))
-        domain == "scene" || domain == "script" -> Option("activar", "", Casa.Call(domain, "turn_on"))
-        domain == "button" || domain == "input_button" -> Option("pulsar", "", Casa.Call(domain, "press"))
-        domain == "cover" -> if (state == "closed") Option("abrir", "", Casa.Call("cover", "open_cover"), guarded) else if (state == "open") Option("cerrar", "", Casa.Call("cover", "close_cover")) else Option("detener", "", Casa.Call("cover", "stop_cover"))
-        domain == "lock" -> if (state == "locked") Option("abrir la cerradura", "", Casa.Call("lock", "unlock"), true) else Option("cerrar con llave", "", Casa.Call("lock", "lock"))
-        domain == "media_player" -> if (state == "off") Option("encender", "", Casa.Call("media_player", "turn_on")) else Option("pausa / seguir", "", Casa.Call("media_player", "media_play_pause"))
-        domain == "vacuum" -> if (on) Option("a la base", "", Casa.Call("vacuum", "return_to_base")) else Option("limpiar", "", Casa.Call("vacuum", "start"))
+        domain in setOf("light", "switch", "fan", "input_boolean", "humidifier", "siren", "automation") -> Option(if (on) tr("apagar", "turn off") else tr("encender", "turn on"), "", Casa.Call("homeassistant", "toggle"))
+        domain == "scene" || domain == "script" -> Option(tr("activar", "activate"), "", Casa.Call(domain, "turn_on"))
+        domain == "button" || domain == "input_button" -> Option(tr("pulsar", "press"), "", Casa.Call(domain, "press"))
+        domain == "cover" -> if (state == "closed") Option(tr("abrir", "open"), "", Casa.Call("cover", "open_cover"), guarded) else if (state == "open") Option(tr("cerrar", "close"), "", Casa.Call("cover", "close_cover")) else Option(tr("detener", "stop"), "", Casa.Call("cover", "stop_cover"))
+        domain == "lock" -> if (state == "locked") Option(tr("abrir la cerradura", "unlock"), "", Casa.Call("lock", "unlock"), true) else Option(tr("cerrar con llave", "lock"), "", Casa.Call("lock", "lock"))
+        domain == "media_player" -> if (state == "off") Option(tr("encender", "turn on"), "", Casa.Call("media_player", "turn_on")) else Option(tr("pausa / seguir", "pause / play"), "", Casa.Call("media_player", "media_play_pause"))
+        domain == "vacuum" -> if (on) Option(tr("a la base", "return to base"), "", Casa.Call("vacuum", "return_to_base")) else Option(tr("limpiar", "clean"), "", Casa.Call("vacuum", "start"))
         else -> null
     }
 
     /** Lo que ofrece el valor de la derecha. */
     val options: List<Option> = if (offline) emptyList() else when (domain) {
-        "light" -> if (dimmable()) listOf(100, 75, 50, 25, 10).map { Option("$it%", "brillo", Casa.Call("light", "turn_on", mapOf("brightness_pct" to it))) } + Option("apagar", "", Casa.Call("light", "turn_off")) else emptyList()
-        "fan" -> if (attrs.has("percentage")) listOf(100, 66, 33).map { Option("$it%", "velocidad", Casa.Call("fan", "set_percentage", mapOf("percentage" to it))) } + Option("apagar", "", Casa.Call("fan", "turn_off")) else emptyList()
-        "cover" -> listOf(Option("abrir", "", Casa.Call("cover", "open_cover"), guarded), Option("detener", "", Casa.Call("cover", "stop_cover")), Option("cerrar", "", Casa.Call("cover", "close_cover")))
+        "light" -> if (dimmable()) listOf(100, 75, 50, 25, 10).map { Option("$it%", tr("brillo", "brightness"), Casa.Call("light", "turn_on", mapOf("brightness_pct" to it))) } + Option(tr("apagar", "turn off"), "", Casa.Call("light", "turn_off")) else emptyList()
+        "fan" -> if (attrs.has("percentage")) listOf(100, 66, 33).map { Option("$it%", tr("velocidad", "speed"), Casa.Call("fan", "set_percentage", mapOf("percentage" to it))) } + Option(tr("apagar", "turn off"), "", Casa.Call("fan", "turn_off")) else emptyList()
+        "cover" -> listOf(Option(tr("abrir", "open"), "", Casa.Call("cover", "open_cover"), guarded), Option(tr("detener", "stop"), "", Casa.Call("cover", "stop_cover")), Option(tr("cerrar", "close"), "", Casa.Call("cover", "close_cover")))
         "climate" -> climate()
-        "media_player" -> listOf(Option("siguiente", "", Casa.Call("media_player", "media_next_track")), Option("anterior", "", Casa.Call("media_player", "media_previous_track")),
-            Option("más volumen", "", Casa.Call("media_player", "volume_up")), Option("menos volumen", "", Casa.Call("media_player", "volume_down")), Option("apagar", "", Casa.Call("media_player", "turn_off")))
+        "media_player" -> listOf(Option(tr("siguiente", "next"), "", Casa.Call("media_player", "media_next_track")), Option(tr("anterior", "previous"), "", Casa.Call("media_player", "media_previous_track")),
+            Option(tr("más volumen", "volume up"), "", Casa.Call("media_player", "volume_up")), Option(tr("menos volumen", "volume down"), "", Casa.Call("media_player", "volume_down")), Option(tr("apagar", "turn off"), "", Casa.Call("media_player", "turn_off")))
         else -> emptyList()
     }
 
@@ -193,9 +193,9 @@ class Thing(val id: String, val state: String, val attrs: JSONObject) {
     private fun climate(): List<Option> {
         val t = num("temperature"); val step = num("target_temp_step") ?: .5
         val lo = num("min_temp") ?: 7.0; val hi = num("max_temp") ?: 35.0
-        fun to(v: Double) = Option(short(v) + "°", if (v > t!!) "más calor" else "más fresco", Casa.Call("climate", "set_temperature", mapOf("temperature" to v)))
+        fun to(v: Double) = Option(short(v) + "°", if (v > t!!) tr("más calor", "warmer") else tr("más fresco", "cooler"), Casa.Call("climate", "set_temperature", mapOf("temperature" to v)))
         val temps = if (t == null) emptyList() else listOf(t + 1, t + step, t - step, t - 1).distinct().filter { it in lo..hi }.map(::to)
-        val modes = attrs.optJSONArray("hvac_modes")?.strings().orEmpty().filter { it != state }.map { Option(word(it), "modo", Casa.Call("climate", "set_hvac_mode", mapOf("hvac_mode" to it))) }
+        val modes = attrs.optJSONArray("hvac_modes")?.strings().orEmpty().filter { it != state }.map { Option(word(it), tr("modo", "mode"), Casa.Call("climate", "set_hvac_mode", mapOf("hvac_mode" to it))) }
         return temps + modes
     }
 
@@ -203,7 +203,10 @@ class Thing(val id: String, val state: String, val attrs: JSONObject) {
         /** En el orden en que se ofrecen al elegir. */
         val DOMAINS = listOf("light", "switch", "scene", "script", "climate", "cover", "lock", "media_player", "fan", "vacuum", "input_boolean",
             "button", "input_button", "humidifier", "siren", "automation", "sensor", "binary_sensor", "person", "alarm_control_panel", "weather")
-        val KIND = mapOf("light" to "luz", "switch" to "enchufe", "scene" to "escena", "script" to "script", "climate" to "clima", "cover" to "persiana", "lock" to "cerradura",
+        val KIND get() = if (spanish) KIND_ES else KIND_EN
+        private val KIND_EN = mapOf("switch" to "switch", "climate" to "climate", "cover" to "cover", "media_player" to "media", "input_boolean" to "toggle", "input_button" to "button",
+            "binary_sensor" to "sensor", "alarm_control_panel" to "alarm").let { m -> DOMAINS.associateWith { m[it] ?: it } }
+        private val KIND_ES = mapOf("light" to "luz", "switch" to "enchufe", "scene" to "escena", "script" to "script", "climate" to "clima", "cover" to "persiana", "lock" to "cerradura",
             "media_player" to "audio", "fan" to "ventilador", "vacuum" to "aspiradora", "input_boolean" to "interruptor", "button" to "botón", "input_button" to "botón",
             "humidifier" to "humidificador", "siren" to "sirena", "automation" to "automatización", "sensor" to "sensor", "binary_sensor" to "sensor", "person" to "persona",
             "alarm_control_panel" to "alarma", "weather" to "tiempo")
@@ -213,7 +216,9 @@ class Thing(val id: String, val state: String, val attrs: JSONObject) {
             "cool" to "frío", "heat_cool" to "calor y frío", "auto" to "auto", "dry" to "seco", "fan_only" to "ventilar", "disarmed" to "desarmada", "armed_home" to "armada en casa",
             "armed_away" to "armada", "armed_night" to "armada de noche", "triggered" to "¡sonando!", "sunny" to "sol", "cloudy" to "nublado", "partlycloudy" to "algo nublado",
             "rainy" to "lluvia", "clear-night" to "despejado", "unavailable" to "sin señal", "unknown" to "?")
-        fun word(s: String) = WORDS[s] ?: s.replace('_', ' ')
+        private val WORDS_EN = mapOf("not_home" to "away", "heat_cool" to "heat & cool", "fan_only" to "fan only", "armed_away" to "armed", "triggered" to "triggered!", "partlycloudy" to "partly cloudy",
+            "clear-night" to "clear", "unavailable" to "no signal", "unknown" to "?")
+        fun word(s: String) = (if (spanish) WORDS else WORDS_EN)[s] ?: s.replace('_', ' ')
         fun short(v: Double): String = Calc.format(Math.round(v * 10) / 10.0)
         fun of(o: JSONObject) = Thing(o.getString("entity_id"), o.optString("state", "unknown"), o.optJSONObject("attributes") ?: JSONObject())
     }

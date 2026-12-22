@@ -30,6 +30,7 @@
         android:usesCleartextTraffic="true"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
+        android:localeConfig="@xml/idiomas"
         android:supportsRtl="true"
         android:theme="@style/Pinguino">
 
@@ -67,7 +68,7 @@
         <service
             android:name=".NotifService"
             android:exported="true"
-            android:label="Pingüino · contadores y música"
+            android:label="@string/notif_name"
             android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
             <intent-filter>
                 <action android:name="android.service.notification.NotificationListenerService" />

@@ -124,7 +124,7 @@ class Repo(private val ctx: Context) {
             if (e.shortcut != null) la.startShortcut(e.pkg, e.shortcut.id, null, opts, e.user)
             else la.startMainActivity(e.info!!.componentName, e.user, null, opts)
             App.store.recordLaunch(e.key, LocalTime.now().hour)
-        } catch (x: Exception) { toast("No se pudo abrir ${e.label}") }
+        } catch (x: Exception) { toast(tr("No se pudo abrir ${e.label}", "Couldn't open ${e.label}")) }
     }
 
     fun openInfo(e: Entry) {
@@ -137,7 +137,7 @@ class Repo(private val ctx: Context) {
             LauncherApps.ShortcutQuery.FLAG_MATCH_DYNAMIC or LauncherApps.ShortcutQuery.FLAG_MATCH_MANIFEST), e.user).orEmpty().take(5)
     }.getOrDefault(emptyList())
 
-    fun startShortcut(s: ShortcutInfo) { runCatching { la.startShortcut(s, null, null) }.onFailure { toast("Atajo no disponible") } }
+    fun startShortcut(s: ShortcutInfo) { runCatching { la.startShortcut(s, null, null) }.onFailure { toast(tr("Atajo no disponible", "Shortcut unavailable")) } }
 
     fun unpin(e: Entry) = runCatching {
         la.pinShortcuts(e.pkg, pinned(e.pkg, e.user).map { it.id } - e.shortcut!!.id, e.user); reload()

@@ -2,8 +2,24 @@ package com.duaco.pinguino
 
 import org.junit.Assert.*
 import org.junit.Test
+import java.time.LocalDate
+import java.util.Locale
 
 class LogicTest {
+    @org.junit.Before fun spanishByDefault() = Locale.setDefault(Locale("es", "MX"))
+
+    @Test fun ingles() {
+        val d = LocalDate.of(2026, 7, 1) // miércoles
+        Locale.setDefault(Locale.US)
+        assertEquals(LocalDate.of(2026, 12, 5), Tools.date("12/5", d)); assertEquals(LocalDate.of(2026, 12, 25), Tools.date("25/12", d))
+        assertEquals("tomorrow", Tools.until(Tools.date("tomorrow", d)!!, d)); assertEquals("in 2 days", Tools.until(Tools.date("friday", d)!!, d))
+        Tools.event("dentist on friday at 10:30", d).let { assertEquals("dentist", it.title); assertEquals(LocalDate.of(2026, 7, 3), it.day); assertEquals("10:30", it.time.toString()) }
+        assertEquals("6.2137 mi", Tools.convert("10 km to mi")); assertEquals("25.4 cm", Tools.convert("10 in to cm")); assertEquals("473.1765 ml", Tools.convert("2 cups in ml"))
+        assertEquals(Triple("it's three", "twenty-two", "in the afternoon"), spoken(15, 22)); assertEquals(Triple("it's twelve", "oh five", "in the morning"), spoken(0, 5))
+        Locale.setDefault(Locale.UK); assertEquals(LocalDate.of(2027, 5, 12), Tools.date("12/5", d))
+        Locale.setDefault(Locale.FRANCE); assertEquals("today", tr("hoy", "today")); assertEquals(Locale.ENGLISH, uiLocale)
+    }
+
     @Test fun calc() {
         assertEquals("14", Calc.eval("2+3*4"))
         assertEquals("20", Calc.eval("(2+3)x4"))

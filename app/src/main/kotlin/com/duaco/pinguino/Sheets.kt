@@ -61,7 +61,7 @@ class Sheets(private val ui: Ui) : FrameLayout(ui.ctx) {
         val ok = { val s = e.text.toString(); hideKeys(); removeView(sheet); done(s) }
         e.setOnEditorActionListener { _, _, _ -> ok(); true }
         sheet = bottom(ui.col(ui.label(title, Ui.mix(ui.t.ink, ui.t.bg, .6f)), e,
-            ui.tv("guardar", 15f, ui.t.accent, ui.pixel).apply { setPadding(0, ui.dp(10), ui.dp(20), ui.dp(6)); setOnClickListener { ok() } }
+            ui.tv(tr("guardar", "save"), 15f, ui.t.accent, ui.pixel).apply { setPadding(0, ui.dp(10), ui.dp(20), ui.dp(6)); setOnClickListener { ok() } }
         ).apply { setPadding(ui.dp(24), ui.dp(20), ui.dp(24), ui.dp(16)) })
         e.requestFocus(); e.postDelayed({ context.getSystemService(InputMethodManager::class.java).showSoftInput(e, 0) }, 120)
     }
@@ -74,7 +74,7 @@ class Sheets(private val ui: Ui) : FrameLayout(ui.ctx) {
         draw = {
             col.removeAllViews()
             col.addView(ui.row(ui.tv(title.uppercase(), 40f, ui.t.ink, ui.pixel).apply { layoutParams = lp(0, WRAP, 1f) },
-                ui.label("cerrar ×", ui.t.ink).apply { setPadding(ui.dp(16), ui.dp(16), 0, ui.dp(16)); setOnClickListener { back() } }), lp(MATCH, WRAP, b = ui.dp(14)))
+                ui.label(tr("cerrar ×", "close ×"), ui.t.ink).apply { setPadding(ui.dp(16), ui.dp(16), 0, ui.dp(16)); setOnClickListener { back() } }), lp(MATCH, WRAP, b = ui.dp(14)))
             build(col) { draw() }
         }
         val fit = { col.setPadding(ui.dp(24), insetTop + ui.dp(12), ui.dp(24), insetBottom + ui.dp(24)) }

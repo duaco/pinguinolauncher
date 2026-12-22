@@ -48,7 +48,7 @@ class Drawer(private val ui: Ui, private val console: Console, private val cb: C
 
     init {
         orientation = VERTICAL; setBackgroundColor(ui.t.bg); isClickable = true
-        addView(ui.row(count, View(context), ui.label("cerrar ×", ui.t.ink).apply {
+        addView(ui.row(count, View(context), ui.label(tr("cerrar ×", "close ×"), ui.t.ink).apply {
             setPadding(ui.dp(16), ui.dp(16), ui.dp(24), ui.dp(16)); setOnClickListener { cb.close() }
         }).apply { getChildAt(1).layoutParams = lp(0, 1, 1f); count.layoutParams = lp(WRAP, WRAP, l = ui.dp(24)) }, lp(MATCH, WRAP))
         list.apply {
@@ -67,7 +67,7 @@ class Drawer(private val ui: Ui, private val console: Console, private val cb: C
         addView(list, lp(MATCH, 0, 1f))
         input.apply {
             background = null; typeface = ui.text; setTextSize(0, ui.sp(17f)); setTextColor(ui.t.ink); setHintTextColor(ui.t.dim)
-            hint = "app, 15*4, / para comandos"; isSingleLine = true; includeFontPadding = false; highlightColor = ui.t.faint
+            hint = tr("app, 15*4, / para comandos", "app, 15*4, / for commands"); isSingleLine = true; includeFontPadding = false; highlightColor = ui.t.faint
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
             imeOptions = EditorInfo.IME_ACTION_GO or EditorInfo.IME_FLAG_NO_EXTRACT_UI
             textCursorDrawable = ui.box(ui.t.accent, 0f).apply { setSize(ui.dp(9), ui.dp(20)) }
@@ -84,7 +84,7 @@ class Drawer(private val ui: Ui, private val console: Console, private val cb: C
                 override fun afterTextChanged(s: Editable) = refresh(true)
             })
         }
-        for ((k, name) in listOf("/" to "comandos", "@" to "enviar a", "#" to "ajustes", "?" to Ai.main().id, "+" to "memo")) keys.addView(ui.col(
+        for ((k, name) in listOf("/" to tr("comandos", "commands"), "@" to tr("enviar a", "send to"), "#" to tr("ajustes", "settings"), "?" to Ai.main().id, "+" to "memo")) keys.addView(ui.col(
             ui.tv(k, 18f, ui.t.accent, ui.pixel).apply { gravity = Gravity.CENTER }, ui.tv(name, 10f, ui.t.dim, ui.pixel).apply { gravity = Gravity.CENTER; setPadding(0, ui.dp(5), 0, 0) }
         ).apply {
             gravity = Gravity.CENTER_HORIZONTAL; background = ui.box(ui.t.panel, 8f); setPadding(0, ui.dp(8), 0, ui.dp(8))
@@ -125,7 +125,7 @@ class Drawer(private val ui: Ui, private val console: Console, private val cb: C
         }
         list.isStackFromBottom = searching; keys.visibility = if (searching) GONE else VISIBLE
         count.text = when {
-            onlyHidden -> "${rows.size} OCULTAS"
+            onlyHidden -> tr("${rows.size} OCULTAS", "${rows.size} HIDDEN")
             searching -> console.menuName(q)?.uppercase() ?: "${rows.count { it is Entry }} APPS"
             else -> "${App.repo.visible.size} APPS"
         }
@@ -137,7 +137,7 @@ class Drawer(private val ui: Ui, private val console: Console, private val cb: C
     private fun home(): List<Any> {
         val all = App.repo.favs(); number = minOf(cb.favsAtHome(), all.size)
         val more = all.drop(number)
-        val top = if (more.isEmpty()) listOf(Head("mantén una app para hacerla favorita")) else listOf(Head("siguen tus favoritos")) + more + Head("todas")
+        val top = if (more.isEmpty()) listOf(Head(tr("mantén una app para hacerla favorita", "hold an app to make it a favorite"))) else listOf(Head(tr("siguen tus favoritos", "more favorites"))) + more + Head(tr("todas", "all apps"))
         letters = top.size
         return top + App.repo.visible
     }
