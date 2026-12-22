@@ -1,5 +1,6 @@
 package com.duaco.pinguino
 
+import android.animation.ValueAnimator
 import android.annotation.SuppressLint
 import android.graphics.Canvas
 import android.graphics.Path
@@ -7,6 +8,7 @@ import android.graphics.Rect
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
+import android.view.animation.DecelerateInterpolator
 import kotlin.math.abs
 import kotlin.math.max
 
@@ -15,6 +17,8 @@ import kotlin.math.max
  *  · deslizar en horizontal sintoniza una letra,
  *  · subir el dedo elige una app de esa letra,
  *  · soltar la abre. Todo en un solo gesto.
+ * Al tocarlo crece y una lupa separa las letras junto a la aguja, por encima del dedo.
+ * Despacio, la aguja avanza menos que el dedo (sintonía fina); deprisa, lo sigue.
  * Tocar una letra abre el cajón ahí; tocar ★ abre el cajón completo.
  */
 @SuppressLint("ClickableViewAccessibility")
@@ -32,6 +36,11 @@ class DialView(private val ui: Ui, private val cb: Callback) : View(ui.ctx) {
     private var index = 0
     private var needle = -1f
     private var active = false
+    private var lastX = 0f; private var lastT = 0L
+    private var grow = 0f // 0 en reposo, 1 con la lupa abierta
+    private var anim: ValueAnimator? = null
+    private val rise = ui.dp(RISE)
+    private val plate = ui.paint(ui.t.panel); private val rim = ui.paint(ui.t.bg)
     private var tuned = false
     private var downX = 0f; private var downY = 0f
     private var locked = false
@@ -41,7 +50,6 @@ class DialView(private val ui: Ui, private val cb: Callback) : View(ui.ctx) {
     private val pad = ui.dp(20f)
 
     init {
-        background = ui.box(ui.t.panel, 16f)
         contentDescription = "Dial de apps. Toca para abrir el cajón."
         setOnClickListener { cb.onRelease(Repo.STAR, true) } // TalkBack
     }
@@ -62,18 +70,21 @@ class DialView(private val ui: Ui, private val cb: Callback) : View(ui.ctx) {
             MotionEvent.ACTION_DOWN -> {
                 parent.requestDisallowInterceptTouchEvent(true)
                 downX = e.x; downY = e.y; active = true; tuned = false; locked = false
+                lastX = e.x; lastT = e.eventTime; lens(true)
                 move(e.x)
             }
             MotionEvent.ACTION_MOVE -> {
                 if (!tuned && (abs(e.x - downX) > slop || downY - e.y > slop)) { tuned = true; cb.onTuneStart(); cb.onTune(sections[index]) }
                 val up = -e.y
-                // al salir del dial la letra queda fija: el pulgar puede subir en diagonal sin cambiarla
-                if (up > ui.dp(14f)) locked = true else if (up < ui.dp(2f)) locked = false
-                if (!locked) move(e.x)
+                // al subir hacia las apps la letra se frena y luego queda fija, aunque el pulgar vaya en diagonal
+                if (up > ui.dp(LOCK)) locked = true else if (up < ui.dp(2f)) locked = false
+                val dx = e.x - lastX; val v = abs(dx) / maxOf(1L, e.eventTime - lastT)
+                lastX = e.x; lastT = e.eventTime
+                if (!locked && dx != 0f) move(follow(e.x, dx, v) * (1f - (up / ui.dp(LOCK)).coerceIn(0f, 1f)) + needle * (up / ui.dp(LOCK)).coerceIn(0f, 1f))
                 if (tuned) cb.onAim(up)
             }
-            MotionEvent.ACTION_UP -> { active = false; cb.onRelease(sections[index], !tuned); invalidate() }
-            MotionEvent.ACTION_CANCEL -> { active = false; cb.onCancel(); invalidate() }
+            MotionEvent.ACTION_UP -> { active = false; lens(false); cb.onRelease(sections[index], !tuned) }
+            MotionEvent.ACTION_CANCEL -> { active = false; lens(false); cb.onCancel() }
         }
         return true
     }
@@ -84,6 +95,43 @@ class DialView(private val ui: Ui, private val cb: Callback) : View(ui.ctx) {
         return super.onHoverEvent(e)
     }
 
+    /** Sintonía fina: ganancia según la velocidad, sin alejarse del dedo más de lo que permite el borde. */
+    private fun follow(x: Float, dx: Float, v: Float): Float {
+        val d = resources.displayMetrics.density
+        val k = ((v / d - SLOW) / (FAST - SLOW)).coerceIn(0f, 1f) // dp por ms
+        var off = needle + dx * (FINE + (1 - FINE) * k) - x
+        off *= 1 - k * .5f // deprisa, la aguja vuelve bajo el dedo
+        // el margen se cierra hacia los bordes: la primera y la última letra siempre se alcanzan
+        val max = minOf(ui.dp(30f), minOf(x - pad, width - pad - x).coerceAtLeast(0f) * .5f)
+        return x + off.coerceIn(-max, max)
+    }
+
+    private fun lens(open: Boolean) {
+        anim?.cancel()
+        anim = ValueAnimator.ofFloat(grow, if (open) 1f else 0f).setDuration(if (open) 130 else 170).apply {
+            interpolator = DecelerateInterpolator(1.6f)
+            addUpdateListener { grow = it.animatedValue as Float; if (!active) needle += (xOf(index) - needle) * .3f; invalidate() }
+            start()
+        }
+    }
+
+    /**
+     * La lupa reparte el ancho: cada letra ocupa más cuanto más cerca está de la aguja, y el total no cambia.
+     * Así ninguna se encima ni desaparece, y junto a los bordes también se separan.
+     */
+    private fun warp(x: Float): Float {
+        val n = sections.size - 1f; val room = width - pad * 2
+        val peak = ui.dp(34f)
+        if (grow == 0f || n < 1f || step >= peak) return x
+        val at = (needle - pad) / step; val u = (x - pad) / step
+        val from = bump(-at / SPAN); val k = SPAN * (bump((n - at) / SPAN) - from)
+        val far = (room - peak * k) / (n - k)
+        val wide = pad + far * u + (peak - far) * SPAN * (bump((u - at) / SPAN) - from)
+        return x + (wide - x) * grow
+    }
+    /** Integral de (1 − t²)², una campana suave entre −1 y 1. */
+    private fun bump(v: Float): Float { val t = v.coerceIn(-1f, 1f); return t - 2 * t * t * t / 3 + t * t * t * t * t / 5 }
+
     private fun move(x: Float) {
         needle = x.coerceIn(pad, width - pad)
         val i = Math.round((needle - pad) / step).coerceIn(0, sections.size - 1)
@@ -92,26 +140,41 @@ class DialView(private val ui: Ui, private val cb: Callback) : View(ui.ctx) {
     }
 
     override fun onDraw(c: Canvas) {
-        val h = height.toFloat(); val s1 = ui.dp(1.3f)
-        // escala: una marca alta por letra, tres cortas entre letras
-        val minor = if (step > ui.dp(16f)) 4 else 2
+        // al crecer se dibuja por encima de su propio borde: no mueve nada más de la pantalla
+        val h = height.toFloat(); val top = -rise * grow; val s1 = ui.dp(1.3f); val r = ui.dp(16f)
+        if (grow > 0f) { val b = ui.dp(6f) * grow; c.drawRoundRect(-b, top - b, width + b, h, r + b, r + b, rim) }
+        c.drawRoundRect(0f, top, width.toFloat(), h, r, r, plate)
+        val reach = ui.dp(46f) + ui.dp(14f) * grow; val glow = .35f + .65f * grow
+        val nx = warp(needle)
+        // escala: una marca alta por letra y otras cortas entre letras
+        val minor = if (step > ui.dp(16f) || grow > .5f) 4 else 2
         for (i in 0..(sections.size - 1) * minor) {
-            val x = pad + i * step / minor
-            val near = (1 - abs(x - needle) / ui.dp(46f)).coerceIn(0f, 1f) * if (active) 1f else .35f
+            val x = warp(pad + i * step / minor)
+            val near = (1 - abs(x - nx) / reach).coerceIn(0f, 1f) * glow
             val len = (if (i % minor == 0) ui.dp(12f) else ui.dp(6f)) + near * ui.dp(9f)
             line.color = Ui.mix(ui.t.dim, ui.t.ink, near)
-            c.drawRect(x - s1 / 2, 0f, x + s1 / 2, len, line)
+            c.drawRect(x - s1 / 2, top, x + s1 / 2, top + len, line)
         }
-        val base = h - ui.dp(13f)
+        val base = (h - ui.dp(13f)) * (1 - grow) + ui.dp(2f) * grow
         for ((i, s) in sections.withIndex()) {
-            val x = xOf(i)
-            val near = (1 - abs(x - needle) / ui.dp(40f)).coerceIn(0f, 1f) * if (active) 1f else 0f
-            txt.textSize = minOf(ui.sp(12f), step * 1.35f) * (1 + near * .9f)
+            val x = warp(xOf(i))
+            val near = (1 - abs(x - nx) / reach).coerceIn(0f, 1f) * grow
+            txt.textSize = minOf(ui.sp(12f), step * 1.35f) + near * near * ui.dp(30f)
             txt.color = if (i == index) ui.t.accent else if (s == Repo.STAR) ui.t.ink else Ui.mix(ui.t.dim, ui.t.ink, near)
-            c.drawText(s.toString(), x - txt.measureText(s.toString()) / 2, base - near * ui.dp(4f), txt)
+            val t = s.toString()
+            c.drawText(t, (x - txt.measureText(t) / 2).coerceIn(ui.dp(4f), width - ui.dp(4f) - txt.measureText(t)), base, txt)
         }
-        c.drawRect(needle - ui.dp(1.2f), 0f, needle + ui.dp(1.2f), ui.dp(27f), accent)
-        c.drawPath(Path().apply { val k = ui.dp(4.5f); moveTo(needle - k, 0f); lineTo(needle + k, 0f); lineTo(needle, k * 1.5f); close() }, accent)
+        val tall = ui.dp(27f)
+        c.drawRect(nx - ui.dp(1.2f), top, nx + ui.dp(1.2f), top + tall, accent)
+        c.drawPath(Path().apply { val k = ui.dp(4.5f) + ui.dp(2f) * grow; moveTo(nx - k, top); lineTo(nx + k, top); lineTo(nx, top + k * 1.5f); close() }, accent)
+    }
+
+    companion object {
+        const val RISE = 58f          // cuánto crece hacia arriba
+        private const val SPAN = 3.2f // letras a cada lado que abarca la lupa
+        private const val LOCK = 22f  // altura a la que la letra queda fija
+        private const val FINE = .42f // avance de la aguja al ir despacio
+        private const val SLOW = .06f; private const val FAST = .55f
     }
 }
 
@@ -124,12 +187,12 @@ class TuneView(private val ui: Ui) : View(ui.ctx) {
     private var rowH = 0f
     private val big = ui.paint(ui.t.faint, 150f); private val txt = ui.paint(ui.t.ink, 24f, ui.text); private val small = ui.paint(ui.t.dim, 11f)
     private val accent = ui.paint(ui.t.accent)
-    private val deadZone = ui.dp(20f)
+    private val deadZone = ui.dp(DialView.RISE + 10f) // las apps empiezan sobre la lupa
 
     fun show(s: Char) {
         section = s
         val all = App.repo.ofSection(s); total = all.size
-        val room = minOf(ui.dp(440f), height * .78f)
+        val room = minOf(ui.dp(430f), height * .74f)
         rowH = (room / max(1, all.size)).coerceIn(ui.dp(25f), ui.dp(46f))
         list = all.take((room / rowH).toInt().coerceAtLeast(1))
         selected = -1; invalidate()

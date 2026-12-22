@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- El token de Home Assistant no sale del teléfono. -->
+<data-extraction-rules>
+    <cloud-backup><exclude domain="sharedpref" path="casa.xml" /></cloud-backup>
+    <device-transfer><exclude domain="sharedpref" path="casa.xml" /></device-transfer>
+</data-extraction-rules>

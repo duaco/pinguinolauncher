@@ -49,11 +49,12 @@ class Sheets(private val ui: Ui) : FrameLayout(ui.ctx) {
         sheet = bottom(ScrollView(context).apply { isVerticalScrollBarEnabled = false; addView(col) })
     }
 
-    fun ask(title: String, initial: String, done: (String) -> Unit) {
+    fun ask(title: String, initial: String, kind: Int = 0, done: (String) -> Unit) {
         val e = EditText(context).apply {
             background = null; typeface = ui.text; setTextSize(0, ui.sp(20f)); setTextColor(ui.t.bg); setText(initial); setSelection(text.length)
             isSingleLine = true; imeOptions = EditorInfo.IME_ACTION_DONE; setPadding(0, ui.dp(14), 0, ui.dp(14))
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+            inputType = InputType.TYPE_CLASS_TEXT or if (kind == 0) InputType.TYPE_TEXT_FLAG_CAP_SENTENCES else kind
+            typeface = ui.text // el modo contraseña la cambia
             textCursorDrawable = ui.box(ui.t.accent, 0f).apply { setSize(ui.dp(9), ui.dp(22)) }
         }
         var sheet: View? = null

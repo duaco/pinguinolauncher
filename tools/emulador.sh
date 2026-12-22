@@ -36,8 +36,8 @@ B=$(dump | grep -o 'content-desc="Dial de apps[^>]*' | grep -o 'bounds="[^"]*"' 
 [ -n "$B" ] || { bad "no se ve el dial"; adb logcat -d | grep -E "AndroidRuntime|$PKG" | tail -60 | tee $OUT/log.txt; exit 1; }
 set -- $B
 Y=$(( ($2 + $4) / 2 )); X=$(( $1 + ($3 - $1) * 147 / 1000 )) # C: la primera letra en la imagen del emulador
-U=$(( $2 - 555 ))                      # cuarta app hacia arriba: Clock
-sh_ "input motionevent DOWN 540 $Y; input motionevent MOVE 480 $Y; input motionevent MOVE $X $Y; input motionevent MOVE $X $(( $2 - 200 )); input motionevent MOVE $((X+90)) $U"
+U=$(( $2 - 699 ))                      # cuarta app hacia arriba: Clock
+sh_ "input motionevent DOWN $X $Y; input motionevent MOVE $X $(( $2 - 200 )); input motionevent MOVE $((X+40)) $(( $2 - 400 )); input motionevent MOVE $((X+90)) $U"
 shot 2-dial 0
 sh_ input motionevent UP $((X+90)) $U; sleep 6; shot 3-abierta
 sh_ dumpsys activity activities | grep -m1 -E 'topResumedActivity|mResumedActivity' | tee /dev/stderr | grep -q deskclock && ok "el dial abrió una app" || bad "el dial no abrió nada"

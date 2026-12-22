@@ -24,7 +24,10 @@ import kotlin.math.sqrt
 /** Lo que un módulo puede pedirle al launcher. */
 interface Desk {
     val signals: Signals
-    fun ask(title: String, initial: String, done: (String) -> Unit)
+    /** kind: variación de InputType (dirección, contraseña…); 0 = texto normal. */
+    fun ask(title: String, initial: String, kind: Int = 0, done: (String) -> Unit)
+    fun menu(title: String, items: List<Sheets.Item>)
+    fun page(title: String, build: (android.widget.LinearLayout, redraw: () -> Unit) -> Unit)
 }
 
 /**
@@ -52,7 +55,8 @@ abstract class Module(protected val ui: Ui, protected val desk: Desk, val height
     }
     protected fun Canvas.fit(s: String, x: Float, y: Float, size: Float, room: Float, p: Paint = ink) {
         p.textSize = ui.sp(size)
-        txt(android.text.TextUtils.ellipsize(s, android.text.TextPaint(p), room, android.text.TextUtils.TruncateAt.END).toString(), x, y, size, p)
+        val cut = if (p.measureText(s) <= room) s else s.take(p.breakText(s, true, (room - p.measureText("…")).coerceAtLeast(0f), null)).trimEnd() + "…"
+        txt(cut, x, y, size, p)
     }
 }
 
@@ -60,6 +64,7 @@ object Modules {
     class Def(val id: String, val about: String, val make: (Ui, Desk) -> Module)
     val all = listOf(
         Def("calendario", "el mes en curso", ::MonthModule),
+        Def("casa", "home assistant", ::CasaModule),
         Def("nido", "un guijarro al día", ::NestModule),
         Def("luna", "fase de esta noche", ::MoonModule),
         Def("sistema", "batería, memoria y disco", ::SystemModule),

@@ -115,14 +115,32 @@ class ScreenTest {
         assertEquals(View.VISIBLE, a.tune.visibility)
         assertNull(a.tune.picked())
         // en diagonal hacia arriba: la letra no debe cambiar
-        touch(a.dial, MotionEvent.ACTION_MOVE, x, -20 * d); touch(a.dial, MotionEvent.ACTION_MOVE, x + 90 * d, -(24 + 46 * 1.5f) * d)
+        touch(a.dial, MotionEvent.ACTION_MOVE, x, -20 * d); touch(a.dial, MotionEvent.ACTION_MOVE, x + 90 * d, -(72 + 46 * 1.5f) * d)
         assertEquals('C', a.tune.section)
         val e = a.tune.picked(); assertNotNull(e); shot("s23-0-dial")
         assertEquals("Claude", a.tune.list[0].label) // la más usada, junto al pulgar
         val before = App.store.use(e!!.key)
-        touch(a.dial, MotionEvent.ACTION_UP, x + 90 * d, -(24 + 46 * 1.5f) * d); settle()
+        touch(a.dial, MotionEvent.ACTION_UP, x + 90 * d, -(72 + 46 * 1.5f) * d); settle()
         assertTrue("debió abrir ${e.label}", App.store.use(e.key) > before)
         assertEquals(View.INVISIBLE, a.tune.visibility)
+    }
+
+    private fun slide(from: Float, to: Float, ms: Long, y: Float = 60f) { // un dedo real: un evento cada 8 ms
+        val n = (ms / 8).toInt(); val t0 = SystemClock.uptimeMillis()
+        for (i in 1..n) { val e = MotionEvent.obtain(t0, t0 + i * 8L, MotionEvent.ACTION_MOVE, from + (to - from) * i / n, y, 0); a.dial.dispatchTouchEvent(e); e.recycle() }
+    }
+
+    @Test fun dialDespacioEsFinoYRapidoSigueAlDedo() {
+        start(); val s = a.dial.sections; val step = xOf(s[1]) - xOf(s[0]); val i = s.indexOf('G')
+        touch(a.dial, MotionEvent.ACTION_DOWN, xOf('G'), 60f)
+        slide(xOf('G'), xOf('G') + step * 4, 1500) // despacio, cuatro letras de recorrido…
+        val slow = s.indexOf(a.tune.section) - i; assertTrue("avanzó $slow", slow in 1..2); shot("dial-lupa")
+        slide(xOf('G') + step * 4, xOf('T'), 90) // …y un barrido rápido llega a donde está el dedo
+        assertTrue(kotlin.math.abs(s.indexOf(a.tune.section) - s.indexOf('T')) <= 1)
+        slide(xOf('T'), a.dial.width.toFloat(), 1500); assertEquals(s.last(), a.tune.section) // los extremos siempre se alcanzan
+        shot("dial-lupa-fin")
+        slide(a.dial.width.toFloat(), 0f, 2500); assertEquals(Repo.STAR, a.tune.section)
+        touch(a.dial, MotionEvent.ACTION_CANCEL, 0f, 60f); settle(); shot("dial-reposo")
     }
 
     @Test fun dialTocarAbreCajonYSoltarSinElegirTambien() {
@@ -172,6 +190,70 @@ class ScreenTest {
         assertEquals(0, a.sheets.childCount); assertEquals(n + 1, App.store.panel.size); assertEquals("credo", App.store.panel[0].id)
         a.openSettings(); tap("mono"); assertEquals("mono", App.store.font); assertEquals(1, a.sheets.childCount)
         tap("CERRAR ×"); assertEquals(0, a.sheets.childCount); shot("s23-mono")
+    }
+
+    private fun await(what: String, ok: () -> Boolean) {
+        val end = System.nanoTime() + 15_000_000_000
+        while (!ok()) { assertTrue("no ocurrió: $what (${App.casa.problem})", System.nanoTime() < end); Thread.sleep(20); ShadowLooper.idleMainLooper(20, java.util.concurrent.TimeUnit.MILLISECONDS) }
+    }
+    private fun module(): CasaModule {
+        fun find(v: View): CasaModule? = v as? CasaModule ?: (v as? android.view.ViewGroup)?.let { g -> (0 until g.childCount).firstNotNullOfOrNull { find(g.getChildAt(it)) } }
+        return find(a.panel)!!
+    }
+    private fun row(id: String, value: Boolean = false) {
+        val d = a.resources.displayMetrics.density; val m = module()
+        m.tap(if (value) m.width - 30 * d else 60 * d, (48 + 42 * (App.casa.chosen.indexOf(id) + .5f)) * d); ShadowLooper.idleMainLooper()
+    }
+    private fun connect(url: String, token: String): String? { var r: String? = "?"; App.casa.connect(url, token) { r = it }; await("conectar") { r != "?" }; return r }
+
+    /** Contra un Home Assistant de verdad: HA_URL y HA_TOKEN (la integración demo). En el CI se omite. */
+    @Test fun casaDeVerdad() {
+        val url = System.getenv("HA_URL"); org.junit.Assume.assumeNotNull(url)
+        App.store.panel = listOf(Store.Item("m", "casa"), Store.Item("m", "nido"))
+        start(); a.pager.go(1, false); settle(); shot("casa-0-sin-conectar")
+        assertEquals("el token no es válido", connect(url, "malo")); assertFalse(App.casa.ready)
+        assertNull(connect(url, System.getenv("HA_TOKEN")))
+        var all: List<Thing>? = null; App.casa.all { l, _ -> all = l }; await("lista") { all != null }
+        module().tap(60f, 300f); await("selector") { a.sheets.childCount == 1 }
+        texts(a.sheets).first { it is android.widget.EditText }.text = "luz"; shot("casa-1-elegir"); a.sheets.clear()
+        App.casa.chosen = listOf("light.kitchen_lights", "light.bed_light", "switch.ac", "cover.hall_window", "cover.garage_door", "lock.front_door", "climate.heatpump", "media_player.walkman", "sensor.outside_temperature")
+        App.casa.refresh(); await("estados") { App.casa.states.size == 9 && App.casa.problem == null }; shot("casa-2-panel")
+        fun st(id: String) = App.casa.states[id]!!
+
+        val before = st("switch.ac").on; row("switch.ac"); await("alternar enchufe") { st("switch.ac").on != before }
+        row("light.kitchen_lights", true); tap("25%"); await("brillo") { st("light.kitchen_lights").value == "25%" }
+        row("climate.heatpump", true); val warm = texts(a.sheets).first { it.text.endsWith("°") }.text.toString(); shot("casa-3-clima")
+        tap(warm); await("temperatura") { st("climate.heatpump").value.endsWith("→ $warm") }
+
+        row("lock.front_door"); settle() // abrir la puerta exige confirmar
+        assertEquals("locked", st("lock.front_door").state); shot("casa-4-seguro"); tap("cancelar"); settle(); assertEquals("locked", st("lock.front_door").state)
+        row("lock.front_door"); tap("sí, abrir la cerradura"); await("abrir") { st("lock.front_door").state == "unlocked" }
+        row("lock.front_door"); await("cerrar sin preguntar") { st("lock.front_door").state == "locked" }
+
+        val k = Console(a); val o = k.exact("casa ac")[0]; val was = st("switch.ac").on
+        assertTrue(o.title.startsWith(st("switch.ac").name)); o.run(); await("por consola") { st("switch.ac").on != was }
+        assertFalse(App.store.export().contains(System.getenv("HA_TOKEN")!!.take(20)))
+        App.casa.forget(); assertFalse(App.casa.ready); shot("casa-5-desconectada")
+    }
+
+    @Test fun casaSinRedNiSorpresas() {
+        val s = okhttp3.mockwebserver.MockWebServer(); s.start(java.net.InetAddress.getByName("127.0.0.1"), 0); val url = "http://127.0.0.1:${s.port}"
+        fun reply(code: Int, body: String = "{}") = s.enqueue(okhttp3.mockwebserver.MockResponse().setResponseCode(code).setBody(body))
+        App.store.panel = listOf(Store.Item("m", "casa")); start()
+        reply(302); assertEquals("la dirección redirige: revísala", connect(url, "secreto"))
+        reply(200); assertNull(connect(url, "secreto")); s.takeRequest()
+        assertEquals("Bearer secreto", s.takeRequest().getHeader("Authorization"))
+        App.casa.chosen = listOf("light.sala", "light.borrada")
+        reply(200, """{"entity_id":"light.sala","state":"on","attributes":{"friendly_name":"Sala","brightness":128,"supported_color_modes":["brightness"]}}"""); reply(404)
+        App.casa.refresh(); await("estados") { App.casa.states.size == 2 }
+        assertEquals("50%", App.casa.states["light.sala"]!!.value); assertTrue(App.casa.states["light.borrada"]!!.offline)
+        s.takeRequest(); s.takeRequest()
+        val out = ArrayList<String>(); reply(500)
+        App.casa.run("light.sala", App.casa.states["light.sala"]!!.tap!!.call) { out += it }; await("aviso de fallo") { out.isNotEmpty() }
+        assertEquals("home assistant respondió 500", out[0])
+        s.takeRequest().let { assertEquals("/api/services/homeassistant/toggle", it.path); assertEquals("""{"entity_id":"light.sala"}""", it.body.readUtf8()) }
+        s.shutdown(); App.casa.refresh(); await("sin red") { App.casa.problem == "no llego a tu casa" }
+        a.pager.go(1, false); shot("casa-6-sin-red"); App.casa.forget()
     }
 
     @Test fun temasSeDibujan() {

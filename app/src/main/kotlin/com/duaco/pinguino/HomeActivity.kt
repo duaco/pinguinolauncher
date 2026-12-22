@@ -113,6 +113,7 @@ class HomeActivity : Activity(), Shell, Desk {
         sheets = Sheets(ui)
         val stage = FrameLayout(this).apply { addView(pager); addView(drawer); addView(tune) }
         main = ui.col().apply {
+            clipChildren = false; clipToPadding = false // el dial crece por encima de su sitio
             addView(stage, lp(MATCH, 0, 1f))
             addView(dial, lp(MATCH, ui.dp(64), l = ui.dp(12), r = ui.dp(12), t = ui.dp(DIAL_GAP), b = ui.dp(10)))
         }
@@ -275,7 +276,10 @@ class HomeActivity : Activity(), Shell, Desk {
             torch = !torch; cm.setTorchMode(id, torch)
         }.onFailure { App.repo.toast("Linterna no disponible") }
     }
-    override fun ask(title: String, initial: String, done: (String) -> Unit) = sheets.ask(title, initial, done)
+    override fun ask(title: String, initial: String, kind: Int, done: (String) -> Unit) = sheets.ask(title, initial, kind, done)
+    override fun menu(title: String, items: List<Sheets.Item>) = sheets.menu(title, items)
+    override fun page(title: String, build: (LinearLayout, redraw: () -> Unit) -> Unit) = sheets.page(title, build)
+    override fun house(t: Thing, o: Thing.Option) = CasaModule.act(this, t, o)
 
     private fun help(c: LinearLayout) {
         fun head(s: String) = c.addView(ui.label(s, ui.t.accent), lp(MATCH, WRAP, t = ui.dp(22), b = ui.dp(8)))

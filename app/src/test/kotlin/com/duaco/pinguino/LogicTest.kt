@@ -30,6 +30,17 @@ class LogicTest {
         assertEquals('#', sectionOf("9gag"))
     }
 
+    @Test fun direccionDeCasa() {
+        assertEquals("http://192.168.1.10:8123", Casa.address("192.168.1.10"))
+        assertEquals("http://homeassistant.local:8123", Casa.address(" homeassistant.local:8123/ "))
+        assertEquals("https://abc.ui.nabu.casa", Casa.address("abc.ui.nabu.casa"))
+        assertEquals("https://casa.ejemplo.com:444", Casa.address("https://casa.ejemplo.com:444/lovelace"))
+        assertEquals("http://100.101.1.2:8123", Casa.address("100.101.1.2")) // Tailscale
+        assertNull(Casa.address("http://casa.ejemplo.com")) // el token viajaría sin cifrar
+        assertNull(Casa.address("http://8.8.8.8:8123")); assertNull(Casa.address("http://192.168.1.10.malo.com"))
+        assertNull(Casa.address("http://192.168.1.10@malo.com")); assertNull(Casa.address("")); assertNull(Casa.address("ftp://192.168.1.1"))
+    }
+
     @Test fun moon() {
         // 2024-01-25 17:54 UTC fue luna llena; 2024-01-11 11:57 UTC, nueva
         assertEquals("luna llena", Moon(1706205240000).name)

@@ -42,5 +42,6 @@ android {
 dependencies { // La app no lleva ninguna dependencia; estas son solo de pruebas.
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.robolectric:robolectric:4.14.1")
+    testImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")
     testImplementation("org.mockito:mockito-core:5.14.2")
 }

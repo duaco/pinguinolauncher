@@ -10,6 +10,7 @@ class App : Application() {
         super.onCreate()
         store = Store(this)
         repo = Repo(this)
+        casa = Casa(this)
         host = AppWidgetHost(this, HOST_ID)
         repo.start()
     }
@@ -18,6 +19,7 @@ class App : Application() {
         const val HOST_ID = 0x0D0A
         lateinit var store: Store
         lateinit var repo: Repo
+        lateinit var casa: Casa
         lateinit var host: AppWidgetHost
         val main = Handler(Looper.getMainLooper())
     }

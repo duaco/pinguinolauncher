@@ -19,6 +19,19 @@ La consola busca apps y además: `15*4+2`, `?pregunta` (Claude), `+nota`, `t 10`
 
 **Pasarlo a otro teléfono:** ajustes → exportar, y en el nuevo, importar. Los widgets de Android se vuelven a agregar a mano.
 
+## Home Assistant
+
+Módulo **casa** del panel (`+ agregar` → casa si no lo ves).
+
+1. Toca *conectar* y escribe la dirección: `192.168.1.10` en tu red, o la `https://…` de Nabu Casa o tu dominio. Sin https solo se aceptan direcciones locales o de Tailscale, para no mandar el token sin cifrar.
+2. Crea un token en Home Assistant: tu perfil → *Seguridad* → *Tokens de acceso de larga duración*. Pégalo.
+3. Elige hasta 12 dispositivos.
+
+Tocar el nombre acciona; tocar el valor con `›` abre brillo, temperatura, volumen o modo. Abrir cerraduras y garajes pide confirmación. En la consola: `casa sala`.
+Consulta cada 15 s y solo con el panel a la vista. El token se guarda en el almacenamiento privado de la app; no va en *exportar* ni en el respaldo de Google.
+
+La prueba contra un servidor real usa la integración `demo`: `HA_URL=… HA_TOKEN=… ./gradlew testDebugUnitTest --tests '*casaDeVerdad'`.
+
 ## Compilar
 
 Cada push compila en GitHub Actions y publica `pinguino.apk` en la release [`ultima`](../../releases/tag/ultima). Con el teléfono por USB en Windows:
