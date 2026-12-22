@@ -305,6 +305,7 @@ class HomeActivity : Activity(), Shell, Desk {
         Sheets.Item(tr("descargar apk", "download apk"), tr("con el navegador", "in the browser")) { runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(BuildConfig.UPDATE_URL + "pinguino.apk"))) }.onFailure { App.repo.toast(tr("No hay navegador", "No browser found")) } },
         Sheets.Item(tr("ver cambios", "see changes"), r.notes) { runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/duaco/pinguinolauncher/commits"))) } },
         Sheets.Item(tr("ahora no", "not now")) { App.store.updateSkipped = r.code; home.refresh() }))
+    override fun chance(coin: Boolean) { drawer.stay = true; drawer.hideKeys(); sheets.stage(Chance(ui, coin)) }
     override fun showHidden() { drawer.showHidden() }
     override fun toggleTorch() {
         runCatching {

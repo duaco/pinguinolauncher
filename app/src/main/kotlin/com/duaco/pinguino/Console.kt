@@ -44,6 +44,7 @@ interface Shell {
     fun noteAdded()
     fun showHelp()
     fun showHidden()
+    fun chance(coin: Boolean)
     fun update()
     fun setClock(id: String)
     fun setAi(id: String)
@@ -93,6 +94,8 @@ class Console(private val sh: Shell) {
         // calcular
         Command("conv", tr("unidades, ej. 10 km a mi", "units, e.g. 10 km to mi"), choices = { listOf(tr("10 km a mi", "10 km to mi"), tr("70 kg a lb", "70 kg to lb"), tr("30 c a f", "30 c to f"), tr("2 tz a ml", "2 cups to ml")) }) { a -> Tools.convert(a)?.let { result("= $it") } },
         Command("clave|pass", tr("contraseña segura", "strong password"), choices = nums(16, 20, 32)) { a -> a.toIntOrNull()?.takeIf { it in 8..64 }?.let { n -> Tools.password(n).let { p -> Action(p, tr("copiar", "copy")) { copy(p, true) } } } },
+        Command("dado|dice", tr("tira un dado", "rolls a die"), false) { Action(tr("tirar el dado", "roll the die"), tr("azar", "random")) { sh.chance(false) } },
+        Command("moneda|coin", tr("cara o cruz", "heads or tails"), false) { Action(tr("lanzar la moneda", "flip the coin"), tr("azar", "random")) { sh.chance(true) } },
         // comunicar
         Command("tel", tr("marca un número", "dials a number")) { n -> Action(n, tr("marcar", "dial")) { go(Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", n, null))) } },
         Command("ir|go", tr("navega a un lugar", "navigates to a place")) { q -> Action(q, tr("navegar", "navigate")) { view("google.navigation:q=" + enc(q)) } },

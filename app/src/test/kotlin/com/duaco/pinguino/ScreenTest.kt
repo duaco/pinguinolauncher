@@ -420,6 +420,20 @@ class ScreenTest {
         Console(a).exact("/idioma auto")[0].run(); settle(); assertFalse(home())
     }
 
+    @Test fun dadoYMoneda() {
+        start(); org.robolectric.shadows.ShadowChoreographer.setPaused(true); org.robolectric.shadows.ShadowChoreographer.setFrameDelay(java.time.Duration.ofMillis(16))
+        fun frames(ms: Int) = repeat(ms / 16) { ShadowLooper.idleMainLooper(16, java.util.concurrent.TimeUnit.MILLISECONDS) }
+        fun snap(n: String) { val v = a.window.decorView; val b = Bitmap.createBitmap(v.width, v.height, Bitmap.Config.ARGB_8888); v.draw(Canvas(b))
+            File(System.getProperty("user.dir")!!).let { if (it.name == "app") it.parentFile else it }.resolve("shots/$n.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) } }
+        for ((cmd, name) in listOf("dado" to "dado", "moneda" to "moneda")) {
+            Console(a).exact("/$cmd")[0].run(); val v = (a.sheets.getChildAt(0) as android.view.ViewGroup).getChildAt(0) as Chance
+            frames(420); assertTrue(v.rolling); snap("$name-1"); frames(660); snap("$name-2"); frames(380); snap("$name-3"); frames(700); assertFalse(v.rolling); snap("$name-4")
+            assertTrue(v.contentDescription.startsWith(v.word)); val seen = HashSet<Int>()
+            repeat(60) { v.roll(); seen += v.result }; assertEquals(if (name == "dado") (1..6).toSet() else setOf(0, 1), seen)
+            assertTrue(a.sheets.back()); frames(64)
+        }
+    }
+
     @Test fun relojes() {
         start()
         val g = android.widget.LinearLayout(a).apply { orientation = android.widget.LinearLayout.VERTICAL }

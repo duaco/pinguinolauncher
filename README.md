@@ -21,7 +21,7 @@ Busca apps, calcula (`15*4+2`) y convierte (`10 km a mi`). Como en el chat de un
 
 | Símbolo | Menú |
 |---|---|
-| `/` | comandos: `t` `a` `foco` `evento` `fecha` `hora` `habito` `conv` `clave` `tel` `ir` `luz` `foto` `vol` `pausa` `sig` `casa` `tema` `reloj` `ia` `idioma` `ocultas` `actualizar` `config` `ayuda` (también sin la barra) |
+| `/` | comandos: `t` `a` `foco` `evento` `fecha` `hora` `habito` `conv` `clave` `dado` `moneda` `tel` `ir` `luz` `foto` `vol` `pausa` `sig` `casa` `tema` `reloj` `ia` `idioma` `ocultas` `actualizar` `config` `ayuda` (también sin la barra) |
 | `@` | manda texto a un servicio o a cualquier app: `@maps tacos`, `@whatsapp ya voy` |
 | `#` | ajustes del teléfono: `#wifi`, `#bateria` |
 | `?` | tu IA, con ideas para empezar |

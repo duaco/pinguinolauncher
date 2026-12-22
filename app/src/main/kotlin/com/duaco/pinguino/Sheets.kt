@@ -54,6 +54,14 @@ class Sheets(private val ui: Ui) : FrameLayout(ui.ctx) {
         override fun onLayoutChange(v: View, l: Int, t: Int, r: Int, b: Int, l0: Int, t0: Int, r0: Int, b0: Int) { removeOnLayoutChangeListener(this); f() }
     })
 
+    /** Una sola cosa a pantalla completa. */
+    fun stage(v: View) {
+        val box = FrameLayout(context).apply { setBackgroundColor(ui.t.bg); isClickable = true; addView(v, LayoutParams(MATCH, MATCH)) }
+        box.addView(ui.label(tr("cerrar ×", "close ×"), ui.t.ink).apply { setPadding(ui.dp(24), ui.dp(16), ui.dp(24), ui.dp(16)); setOnClickListener { back() } }, LayoutParams(WRAP, WRAP, Gravity.END or Gravity.TOP))
+        val fit = { box.setPadding(0, insetTop + ui.dp(12), 0, insetBottom) }
+        box.tag = fit; fit(); addView(box, LayoutParams(MATCH, MATCH)); box.alpha = 0f; box.animate().alpha(1f).setDuration(120).start()
+    }
+
     /** Menú en tinta invertida. from: la fila de donde se despliega. */
     fun menu(title: String, items: List<Item>, from: View? = null) {
         val col = ui.col().apply { setPadding(0, ui.dp(20), 0, ui.dp(12)) }
