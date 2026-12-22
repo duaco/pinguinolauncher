@@ -12,6 +12,7 @@ android {
         targetSdk = 35
         versionCode = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInt()
         versionName = "1.0.$versionCode"
+        buildConfigField("String", "UPDATE_URL", "\"${System.getenv("UPDATE_URL") ?: "https://github.com/duaco/pinguinolauncher/releases/download/ultima/"}\"")
     }
     signingConfigs {
         // Llave de desarrollo fija: así cada compilación actualiza a la anterior sin desinstalar.

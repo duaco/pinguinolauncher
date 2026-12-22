@@ -64,20 +64,23 @@ class HomeActivity : Activity(), Shell, Desk {
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
         lastConfig = Configuration(resources.configuration)
-        signals = Signals(this); console = Console(this); widgets = WidgetFlow(this)
+        signals = Signals(this); widgets = WidgetFlow(this)
         build()
         App.repo.listen(appsChanged)
+        val v = App.store.lastVersion; App.store.lastVersion = BuildConfig.VERSION_CODE
+        if (v in 1 until BuildConfig.VERSION_CODE) App.repo.toast(tr("Pingüino actualizado a ${BuildConfig.VERSION_NAME}", "Pingüino updated to ${BuildConfig.VERSION_NAME}"))
     }
 
     @SuppressLint("ClickableViewAccessibility")
     private fun build() {
-        ui = Ui(this, currentTheme(this))
+        ui = Ui(this, currentTheme(this)); console = Console(this) // los comandos cambian de nombre con el idioma
         home = HomePage(ui, signals, object : HomePage.Callback {
             override fun open(e: Entry, v: View) = App.repo.launch(e, v)
             override fun favMenu(e: Entry, v: View) = appMenu(e, v)
             override fun prompt() = openDrawer(Repo.STAR, true)
             override fun askAi() = console.askAi("")
             override fun focusMenu() = this@HomeActivity.focusMenu()
+            override fun update() = this@HomeActivity.update()
             override fun stopFocus() { FocusReceiver.stop(this@HomeActivity); refresh() }
         })
         panel = Panel(ui, this, ::addMenu, ::itemMenu); panelStale = true
@@ -160,6 +163,7 @@ class HomeActivity : Activity(), Shell, Desk {
         })
         paintBars(window, ui.t)
         refresh()
+        App.updates.resumed(this); App.updates.daily { home.refresh() }
     }
     override fun onPause() { super.onPause(); NotifService.listener = null; unregisterReceiver(minute); home.removeCallbacks(second) }
     override fun onDestroy() { App.repo.unlisten(appsChanged); super.onDestroy() }
@@ -233,6 +237,7 @@ class HomeActivity : Activity(), Shell, Desk {
         }, lp(MATCH, WRAP, b = ui.dp(10)))
     }
     override fun setAi(id: String) { App.store.ai = id; rebuild(); App.repo.toast(tr("Ahora responde ${Ai.main().name}", "${Ai.main().name} answers now")) }
+    override fun setLang(id: String) { App.store.lang = id; rebuild() }
     override fun setClock(id: String) { App.store.clock = id; rebuild() }
 
     private fun addMenu() = sheets.menu(tr("agregar al panel", "add to panel"), buildList {
@@ -283,6 +288,23 @@ class HomeActivity : Activity(), Shell, Desk {
     override fun startFocus(min: Int) { FocusReceiver.start(this, min); closeDrawer(false); pager.go(0); refresh() }
     override fun noteAdded() { panel.refresh(); App.repo.toast(tr("Al memo", "Added to memo")) }
     override fun showHelp() { drawer.stay = true; drawer.hideKeys(); sheets.page(tr("Ayuda", "Help")) { c, _ -> help(c) } }
+    override fun update() {
+        drawer.stay = true; drawer.hideKeys()
+        App.repo.toast(tr("Buscando…", "Checking…"))
+        App.updates.check { r, e ->
+            home.refresh()
+            when {
+                e != null -> App.repo.toast(e.replaceFirstChar { it.uppercase() })
+                r == null -> App.repo.toast(tr("Estás al día: ", "Up to date: ") + BuildConfig.VERSION_NAME)
+                !isDestroyed -> offer(r)
+            }
+        }
+    }
+    internal fun offer(r: Updates.Release) = sheets.menu(tr("versión ", "version ") + r.name, listOf(
+        Sheets.Item(tr("instalar", "install"), if (r.size > 0) "${r.size / 1000} KB" else "", hot = true) { App.updates.install(this, r) },
+        Sheets.Item(tr("descargar apk", "download apk"), tr("con el navegador", "in the browser")) { runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(BuildConfig.UPDATE_URL + "pinguino.apk"))) }.onFailure { App.repo.toast(tr("No hay navegador", "No browser found")) } },
+        Sheets.Item(tr("ver cambios", "see changes"), r.notes) { runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/duaco/pinguinolauncher/commits"))) } },
+        Sheets.Item(tr("ahora no", "not now")) { App.store.updateSkipped = r.code; home.refresh() }))
     override fun showHidden() { drawer.showHidden() }
     override fun toggleTorch() {
         runCatching {
@@ -364,6 +386,7 @@ class HomeActivity : Activity(), Shell, Desk {
             else requestPermissions(arrayOf(Manifest.permission.READ_CALENDAR), REQ_CAL)
         }
         head(tr("aspecto", "look"))
+        pick(tr("idioma", "language"), s.lang, listOf("auto", "español", "english"), true) { s.lang = it }
         themes(tr("tema de día", "day theme"), s.themeDay) { s.themeDay = it }
         themes(tr("tema de noche", "night theme"), s.themeNight) { s.themeNight = it }
         line(tr("reloj", "clock"), shown(s.clock)) { clocks() }
@@ -382,9 +405,10 @@ class HomeActivity : Activity(), Shell, Desk {
         line(tr("exportar", "export"), "json") { runCatching { startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("application/json").putExtra(Intent.EXTRA_TITLE, "pinguino.json"), REQ_EXPORT) } }
         line(tr("importar", "import"), "json") { runCatching { startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), REQ_IMPORT) } }
         head("pingüino launcher")
+        App.updates.found.let { r -> line(tr("verificar versión", "check version"), if (r != null) tr("hay ${r.name}", "${r.name} available") else BuildConfig.VERSION_NAME, r != null) { update() } }
+        pick(tr("verificar cada día", "check daily"), s.autoUpdate, listOf("sí", "no")) { s.autoUpdate = it }
         line(tr("ayuda y comandos", "help and commands"), "→") { showHelp() }
         c.addView(ui.tv(Wisdom.creedOfDay(), 13f, ui.t.dim).apply { maxLines = 3 }, lp(MATCH, WRAP, t = ui.dp(10)))
-        c.addView(ui.label("v${BuildConfig.VERSION_NAME}"), lp(MATCH, WRAP, t = ui.dp(8)))
     }
 
     override fun onRequestPermissionsResult(r: Int, p: Array<String>, g: IntArray) { refresh(); if (sheets.back()) openSettings() }
@@ -399,7 +423,7 @@ class HomeActivity : Activity(), Shell, Desk {
             if (req == REQ_EXPORT) { contentResolver.openOutputStream(uri, "wt")!!.use { it.write(App.store.export().toByteArray()) }; App.repo.toast(tr("Respaldo guardado", "Backup saved")) }
             if (req == REQ_IMPORT) {
                 App.store.import(contentResolver.openInputStream(uri)!!.use { it.readBytes().decodeToString() })
-                App.repo.reload(); rebuild(); App.repo.toast(tr("Respaldo restaurado", "Backup restored"))
+                language = App.store.lang; App.repo.reload(); rebuild(); App.repo.toast(tr("Respaldo restaurado", "Backup restored"))
             }
         }.onFailure { App.repo.toast(tr("No se pudo: ${it.message}", "Failed: ${it.message}")) }
     }

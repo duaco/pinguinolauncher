@@ -33,6 +33,7 @@ class HomePage(private val ui: Ui, private val sig: Signals, private val cb: Cal
         fun askAi()
         fun focusMenu()
         fun stopFocus()
+        fun update()
     }
 
     private val date = ui.label("", ui.t.ink); private val batt = ui.label("")
@@ -45,7 +46,7 @@ class HomePage(private val ui: Ui, private val sig: Signals, private val cb: Cal
     private var spring: ValueAnimator? = null
     private var speech: String? = null; private var says = 0
     private var focusing = false
-    private var statusKind = 0 // 0 nada, 1 alarma, 2 evento
+    private var statusKind = 0 // 0 nada, 1 alarma, 2 evento, 3 versión nueva
     private val hush = Runnable { speech = null; refreshStatus() }
 
     init {
@@ -114,12 +115,13 @@ class HomePage(private val ui: Ui, private val sig: Signals, private val cb: Cal
             focusing -> tr("bajo el agua. toca el reloj para salir a respirar.", "underwater. tap the clock to come up for air.")
             ev != null && (al == null || ev.at < al) -> { statusKind = 2; tr("${ev.title} en ${duration(ev.at - now)}", "${ev.title} in ${duration(ev.at - now)}") }
             al != null && al - now < 24 * 3_600_000L -> { statusKind = 1; tr("próxima alarma en ${duration(al - now)}", "next alarm in ${duration(al - now)}") }
+            App.updates.found?.let { it.code != App.store.updateSkipped } == true -> { statusKind = 3; tr("hay una versión nueva. toca para actualizar.", "there's a new version. tap to update.") }
             else -> Wisdom.creedOfDay()
         }
-        status.setTextColor(if (speech != null) ui.t.ink else ui.t.dim)
+        status.setTextColor(if (speech != null) ui.t.ink else if (statusKind == 3) ui.t.accent else ui.t.dim)
         if (statusKind == 0) { status.setOnClickListener(null); status.isClickable = false }
         else status.setOnClickListener {
-            start(if (statusKind == 1) Intent(AlarmClock.ACTION_SHOW_ALARMS) else Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_APP_CALENDAR))
+            if (statusKind == 3) cb.update() else start(if (statusKind == 1) Intent(AlarmClock.ACTION_SHOW_ALARMS) else Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_APP_CALENDAR))
         }
     }
 

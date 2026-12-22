@@ -8,9 +8,10 @@ import android.os.Looper
 class App : Application() {
     override fun onCreate() {
         super.onCreate()
-        store = Store(this)
+        store = Store(this); language = store.lang
         repo = Repo(this)
         casa = Casa(this)
+        updates = Updates(this)
         host = AppWidgetHost(this, HOST_ID)
         repo.start()
     }
@@ -20,6 +21,7 @@ class App : Application() {
         lateinit var store: Store
         lateinit var repo: Repo
         lateinit var casa: Casa
+        lateinit var updates: Updates
         lateinit var host: AppWidgetHost
         val main = Handler(Looper.getMainLooper())
     }

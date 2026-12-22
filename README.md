@@ -21,7 +21,7 @@ Busca apps, calcula (`15*4+2`) y convierte (`10 km a mi`). Como en el chat de un
 
 | Símbolo | Menú |
 |---|---|
-| `/` | comandos: `t` `a` `foco` `evento` `fecha` `hora` `habito` `conv` `clave` `elige` `dado` `moneda` `cuenta` `hex` `b64` `uuid` `ip` `tel` `wa` `sms` `mail` `g` `m` `ir` `yt` `luz` `foto` `video` `vol` `pausa` `sig` `ant` `info` `quita` `casa` `tema` `reloj` `ia` `ocultas` `config` `ayuda` (también sin la barra) |
+| `/` | comandos: `t` `a` `foco` `evento` `fecha` `hora` `habito` `conv` `clave` `tel` `ir` `luz` `foto` `vol` `pausa` `sig` `casa` `tema` `reloj` `ia` `idioma` `ocultas` `actualizar` `config` `ayuda` (también sin la barra) |
 | `@` | manda texto a un servicio o a cualquier app: `@maps tacos`, `@whatsapp ya voy` |
 | `#` | ajustes del teléfono: `#wifi`, `#bateria` |
 | `?` | tu IA, con ideas para empezar |
@@ -29,7 +29,7 @@ Busca apps, calcula (`15*4+2`) y convierte (`10 km a mi`). Como en el chat de un
 
 **Relojes:** lcd, flip, matriz, nixie, agujas, cinta, palabras y binario. Ajustes → reloj, o `reloj nixie` en la consola. Para crear otro: una clase `Face` y una línea en `Clocks.all` (`Faces.kt`).
 
-**Idioma:** español o inglés, según el teléfono (en cualquier otro idioma, inglés). En Android 13 o posterior puede ser distinto solo para el launcher: ajustes de Android → apps → Pingüino Launcher → idioma. En inglés los comandos también cambian (`/theme`, `/light`, `/help`), y con la barra sirven los nombres de ambos idiomas. Los textos van en pares: `tr("hola", "hello")`.
+**Idioma:** español o inglés, según el teléfono (en cualquier otro idioma, inglés). Para fijarlo a mano: ajustes → idioma, o `/idioma english`. En inglés los comandos también cambian (`/theme`, `/light`, `/help`), y con la barra sirven los nombres de ambos idiomas. Los textos van en pares: `tr("hola", "hello")`.
 
 **IA principal:** Claude, Gemini o ChatGPT. Ajustes → inteligencia artificial, o `/ia gemini`. Cambia `?`, la respuesta sugerida al buscar, mantener presionado el buscador y el doble toque. Las otras siguen en `@`. Gemini no tiene una forma documentada de recibir la pregunta: se le comparte y además queda copiada (igual en ChatGPT). Para agregar otra: una línea en `Ai.all`.
 
@@ -52,7 +52,7 @@ La prueba contra un servidor real usa la integración `demo`: `HA_URL=… HA_TOK
 
 ## Compilar
 
-Cada push compila en GitHub Actions y publica `pinguino.apk` en la release [`ultima`](../../releases/tag/ultima). Con el teléfono por USB en Windows:
+Cada push compila en GitHub Actions. Si pasa las pruebas, publica `pinguino.apk` y `version.json` en la release [`ultima`](../../releases/tag/ultima), de donde **la app se actualiza sola**: revisa una vez al día, avisa en el inicio y tú aceptas (o cuando quieras: `/actualizar` o ajustes → verificar versión, donde también puedes descargar el APK a mano). Las capturas del emulador van a la release `pruebas`. Con el teléfono por USB en Windows:
 
 ```powershell
 .\tools\instalar.ps1

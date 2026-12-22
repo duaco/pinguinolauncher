@@ -2,11 +2,13 @@ package com.duaco.pinguino
 
 import java.util.Locale
 
-/** Dos idiomas: español si el teléfono (o esta app, en los ajustes de Android) está en español; inglés en cualquier otro caso. */
-val spanish: Boolean get() = Locale.getDefault().language == "es"
+/** Lo elegido en ajustes: "español", "english" o "auto". */
+@Volatile var language = "auto"
+/** En auto: español si el teléfono (o esta app, en los ajustes de Android) está en español; inglés en cualquier otro caso. */
+val spanish: Boolean get() = when (language) { "español" -> true; "english" -> false; else -> Locale.getDefault().language == "es" }
 fun tr(es: String, en: String) = if (spanish) es else en
 /** Para nombres de meses y días: respeta la región, pero no mezcla un tercer idioma. */
-val uiLocale: Locale get() = Locale.getDefault().let { if (it.language == "es" || it.language == "en") it else Locale.ENGLISH }
+val uiLocale: Locale get() = Locale.getDefault().let { val l = if (spanish) "es" else "en"; if (it.language == l) it else Locale(l) }
 
 /** Nombre visible de un identificador guardado (tema, reloj, módulo, opción). Lo guardado no cambia con el idioma. */
 fun shown(id: String) = if (spanish) id else ENGLISH[id] ?: id

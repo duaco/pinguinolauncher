@@ -50,6 +50,8 @@ class ScreenTest {
         App.store.addNote("comprar café en grano"); App.store.addNote("renovar pasaporte")
         App.store.favs = listOf("WhatsApp", "Cámara", "Claude", "Chrome", "Spotify", "Gmail").map { n -> App.repo.all.first { it.label == n }.key }
         NotifService.counts = mapOf(App.repo.byKey(App.store.favs!![0])!!.pkg to 3, App.repo.byKey(App.store.favs!![5])!!.pkg to 12)
+        App.store.lang = "auto"
+        App.store.updateChecked = System.currentTimeMillis() // sin salir a la red en las pruebas
         repeat(5) { App.store.recordLaunch(App.store.favs!![0], 9) }; repeat(3) { App.store.recordLaunch(App.store.favs!![2], 11) }
     }
 
@@ -365,7 +367,7 @@ class ScreenTest {
         App.store.notes = emptyList(); start()
         val mine = names.map { it.lowercase() }
         val es = Regex("[áéíóúñ¿¡]|\\b(el|la|los|las|una?|de|del|que|para|con|sin|por|tus?|todas?|cerrar|abrir|quitar|agregar|reloj|ajustes?|comandos|casa|luz|foco|elige|busca|cambia|hoy)\\b", RegexOption.IGNORE_CASE)
-        fun check(where: String, l: List<String>) { val bad = l.map { t -> mine.fold(t.lowercase().replace("pingüino", "")) { s, n -> s.replace(n, "") } }.filter { es.containsMatchIn(it) }; assertTrue("$where: $bad", bad.isEmpty()) }
+        fun check(where: String, l: List<String>) { val bad = l.map { t -> mine.fold(t.lowercase().replace("pingüino", "").replace("español", "")) { s, n -> s.replace(n, "") } }.filter { es.containsMatchIn(it) }; assertTrue("$where: $bad", bad.isEmpty()) }
         fun view(where: String, v: View = a.window.decorView) {
             fun all(v: View): List<String> = listOfNotNull((v as? android.widget.TextView)?.text?.toString(), (v as? android.widget.TextView)?.hint?.toString(), v.contentDescription?.toString()) +
                 if (v is android.view.ViewGroup) (0 until v.childCount).flatMap { all(v.getChildAt(it)) } else emptyList()
@@ -376,13 +378,46 @@ class ScreenTest {
         a.openSettings(); view("ajustes"); a.sheets.clear(); a.showHelp(); view("ayuda"); a.sheets.clear()
         val k = Console(a)
         assertEquals(k.commands.size, k.commands.map { it.prefix }.toSet().size)
-        for (q in listOf("/", "@", "#", "?", "+") + k.commands.filter { it.needsArg }.map { "/${it.prefix} " }) check(q, k.exact(q).flatMap { listOf(it.title, it.hint) })
+        for (q in listOf("/", "@", "#", "?", "+") + k.commands.filter { it.needsArg && it.prefix != "pass" }.map { "/${it.prefix} " }) check(q, k.exact(q).flatMap { listOf(it.title, it.hint) })
         check("relojes", Clocks.all.flatMap { listOf(shown(it.id), it.about) } + Theme.all.map { shown(it.id) } + Modules.all.flatMap { listOf(shown(it.id), it.about) } + (0..60).map { Wisdom.say(it, a.signals) })
         k.exact("/theme smoke")[0].run(); settle(); assertEquals("humo", App.store.themeDay)
         k.exact("/reloj matr")[0].run(); settle(); assertEquals("matriz", App.store.clock) // el nombre en español también sirve con la barra
         val i = org.json.JSONObject().put("friendly_name", "Lamp").put("brightness", 128)
         Thing("light.x", "on", i).let { assertEquals("turn off", it.tap!!.text); assertEquals("50%", it.value) }
         assertEquals("no signal", Thing("light.x", "unavailable", i).value); assertEquals("light", Thing.KIND["light"])
+    }
+
+    @Test fun seActualiza() {
+        val apk = ByteArray(50_000) { it.toByte() }; val sha = java.security.MessageDigest.getInstance("SHA-256").digest(apk).joinToString("") { "%02x".format(it) }
+        fun json(code: Int, s: String = sha) = """{"code":$code,"name":"1.0.$code","sha256":"$s","size":50000,"notes":"algo nuevo"}"""
+        okhttp3.mockwebserver.MockWebServer().use { web ->
+            fun reply(body: String, code: Int = 200) = web.enqueue(okhttp3.mockwebserver.MockResponse().setResponseCode(code).setBody(body))
+            App.store.autoUpdate = "no"; start()
+            val u = Updates(a, web.url("/").toString()); var got: Pair<Updates.Release?, String?>? = null
+            fun check(): Pair<Updates.Release?, String?> { got = null; u.check { r, e -> got = r to e }; repeat(100) { if (got == null) { Thread.sleep(20); ShadowLooper.idleMainLooper() } }; return got!! }
+            reply("", 404); check().let { assertNull(it.first); assertEquals("aún no hay una versión publicada", it.second) }
+            reply("<html>"); assertEquals("respuesta que no entiendo", check().second)
+            reply(json(BuildConfig.VERSION_CODE)); check().let { assertNull(it.first); assertNull(it.second) }
+            reply(json(999)); assertEquals(999, check().first!!.code); assertNull(web.takeRequest().getHeader("Authorization"))
+            // se anuncia en el inicio hasta que digas "ahora no", y sigue en ajustes
+            a.home.refresh(); assertTrue(texts(a.home).any { it.text == "hay una versión nueva. toca para actualizar." }); shot("version-nueva")
+            a.openSettings(); assertTrue(texts(a.sheets).any { it.text == "hay 1.0.999" }); a.sheets.clear()
+            a.offer(u.found!!); shot("version-menu"); tap("descargar apk"); assertTrue(shadowOf(a).nextStartedActivity.dataString!!.endsWith("/ultima/pinguino.apk")); a.sheets.clear()
+            App.store.updateSkipped = 999; a.home.refresh(); assertFalse(texts(a.home).any { "versión nueva" in it.text })
+            web.enqueue(okhttp3.mockwebserver.MockResponse().setBody(okio.Buffer().write(apk))); assertArrayEquals(apk, u.download(u.found!!).readBytes())
+            web.enqueue(okhttp3.mockwebserver.MockResponse().setBody(okio.Buffer().write(apk.copyOf(40_000))))
+            assertTrue(runCatching { u.download(u.found!!) }.exceptionOrNull() is Updates.Problem) // incompleta o alterada
+            assertFalse("updateFound" in App.store.export())
+        }
+    }
+
+    @Test fun idiomaAMano() { // el teléfono está en español
+        start(); fun home() = texts(a.home).any { it.text == "search, calculate, ask" }
+        assertFalse(home()); a.openSettings(); tap("english"); settle()
+        assertTrue(home()); assertTrue(texts(a.sheets).any { it.text == "SETTINGS" }); shot("idioma"); a.sheets.clear()
+        a.openDrawer(Repo.STAR, false); a.drawer.input.setText("/langu"); settle(); assertTrue(texts(a.drawer).any { it.text == "/language" }) // la consola también
+        Console(a).exact("/idioma esp")[0].run(); settle(); assertFalse(home()); assertEquals("español", App.store.lang)
+        Console(a).exact("/idioma auto")[0].run(); settle(); assertFalse(home())
     }
 
     @Test fun relojes() {

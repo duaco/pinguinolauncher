@@ -85,18 +85,6 @@ object Tools {
         return t.format(DateTimeFormatter.ofPattern("HH:mm", Locale.ROOT)) + (if (day > 0) tr(" de mañana", " tomorrow") else if (day < 0) tr(" de ayer", " yesterday") else "") + " · " + id.substringAfterLast('/').replace('_', ' ')
     }
 
-    // ── nerd ──
-    fun hex(s: String): String? {
-        val t = s.trim().lowercase()
-        return if (t.startsWith("0x") || t.startsWith("#") || t.any { it in 'a'..'f' }) t.removePrefix("0x").removePrefix("#").toLongOrNull(16)?.toString()
-        else t.toLongOrNull()?.let { "0x" + it.toString(16).uppercase() }
-    }
-    fun base64(s: String): String? {
-        val t = s.trim()
-        // si ya es base64 legible, lo decodifica
-        if (t.length >= 8 && t.length % 4 == 0) runCatching { String(java.util.Base64.getDecoder().decode(t)) }.getOrNull()?.takeIf { d -> d.all { it >= ' ' && it != '\uFFFD' } }?.let { return it }
-        return java.util.Base64.getEncoder().encodeToString(t.toByteArray())
-    }
     fun password(n: Int, r: java.util.Random = java.security.SecureRandom()): String {
         val sets = listOf("abcdefghijkmnpqrstuvwxyz", "ABCDEFGHJKLMNPQRSTUVWXYZ", "23456789", "!#%*+-=?@_") // sin caracteres que se confunden
         val all = sets.joinToString("")

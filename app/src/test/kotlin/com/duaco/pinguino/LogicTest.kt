@@ -73,7 +73,6 @@ class LogicTest {
         Tools.event("comprar 3 focos", hoy).let { assertEquals("comprar 3 focos", it.title); assertNull(it.day) }
         val z = java.time.ZonedDateTime.of(2026, 12, 22, 20, 0, 0, 0, java.time.ZoneId.of("America/Mexico_City"))
         assertEquals("11:00 de mañana · Tokyo", Tools.clock("tokio", z)); assertEquals("03:00 de mañana · Madrid", Tools.clock("Madrid", z)); assertNull(Tools.clock("zzz", z))
-        assertEquals("0xFF", Tools.hex("255")); assertEquals("255", Tools.hex("0xff")); assertEquals("aG9sYSBtdW5kbw==", Tools.base64("hola mundo")); assertEquals("hola mundo", Tools.base64("aG9sYSBtdW5kbw=="))
         assertEquals(20, Tools.password(20).length)
     }
 

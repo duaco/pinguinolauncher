@@ -44,8 +44,10 @@ interface Shell {
     fun noteAdded()
     fun showHelp()
     fun showHidden()
+    fun update()
     fun setClock(id: String)
     fun setAi(id: String)
+    fun setLang(id: String)
     fun house(t: Thing, o: Thing.Option)
 }
 
@@ -69,8 +71,6 @@ class Console(private val sh: Shell) {
     /** Un resultado: al tocarlo se copia. */
     private fun result(t: String) = Action(t, tr("copiar", "copy")) { copy(t.removePrefix("= ")) }
     private fun nums(vararg n: Int) = { n.map { it.toString() } }
-    private fun apps() = App.repo.visible.sortedByDescending { App.store.use(it.key) }.map { it.label }
-    private fun app(q: String) = App.repo.search(q).firstOrNull()
     private fun media(name: String, f: android.media.session.MediaController.TransportControls.() -> Unit) = Action(name, tr("música", "music")) {
         sh.signals.media()?.let { it.ctl.transportControls.f() } ?: App.repo.toast(tr("No hay nada sonando", "Nothing is playing"))
     }
@@ -93,38 +93,17 @@ class Console(private val sh: Shell) {
         // calcular
         Command("conv", tr("unidades, ej. 10 km a mi", "units, e.g. 10 km to mi"), choices = { listOf(tr("10 km a mi", "10 km to mi"), tr("70 kg a lb", "70 kg to lb"), tr("30 c a f", "30 c to f"), tr("2 tz a ml", "2 cups to ml")) }) { a -> Tools.convert(a)?.let { result("= $it") } },
         Command("clave|pass", tr("contraseña segura", "strong password"), choices = nums(16, 20, 32)) { a -> a.toIntOrNull()?.takeIf { it in 8..64 }?.let { n -> Tools.password(n).let { p -> Action(p, tr("copiar", "copy")) { copy(p, true) } } } },
-        Command("elige|pick", tr("decide: pizza, tacos", "decides: pizza, tacos")) { a -> a.split(',').map { it.trim() }.filter { it.isNotEmpty() }.takeIf { it.size > 1 }?.let { o ->
-            Action(tr("elegir entre ${o.size}", "choose from ${o.size}"), tr("azar", "random")) { App.repo.toast(tr("El pingüino elige: ", "The penguin picks: ") + o.random()) } } },
-        Command("dado|dice", tr("tira un dado", "rolls a die"), false) { Action(tr("tirar el dado", "roll the die"), tr("azar", "random")) { App.repo.toast(tr("Salió ", "You got ") + (1..6).random()) } },
-        Command("moneda|coin", tr("cara o cruz", "heads or tails"), false) { Action(tr("lanzar la moneda", "flip the coin"), tr("azar", "random")) { App.repo.toast(listOf(tr("Cara", "Heads"), tr("Cruz", "Tails")).random()) } },
-        Command("cuenta|count", tr("letras y palabras", "characters and words")) { a -> result(a.split(Regex("\\s+")).size.let { w -> tr("${a.length} letras, $w palabras", "${a.length} characters, $w words") }) },
-        Command("hex", tr("decimal ↔ hexadecimal", "decimal ↔ hexadecimal")) { a -> Tools.hex(a)?.let { result(it) } },
-        Command("b64", tr("codifica o decodifica", "encodes or decodes")) { a -> Tools.base64(a)?.let { result(it) } },
-        Command("uuid", tr("identificador nuevo", "new identifier"), false) { result(java.util.UUID.randomUUID().toString()) },
-        Command("ip", tr("la de este teléfono", "this phone's address"), false) { result(localIp() ?: tr("sin red", "no network")) },
         // comunicar
         Command("tel", tr("marca un número", "dials a number")) { n -> Action(n, tr("marcar", "dial")) { go(Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", n, null))) } },
-        Command("wa", tr("mensaje de whatsapp", "whatsapp message")) { q -> Action(q, "whatsapp") { view("https://wa.me/?text=" + enc(q)) } },
-        Command("sms", tr("mensaje de texto", "text message")) { q -> Action(q, "sms") { go(Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:")).putExtra("sms_body", q)) } },
-        Command("mail", tr("correo con ese asunto", "email with that subject")) { q -> Action(q, tr("correo", "email")) { go(Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:?subject=" + enc(q)))) } },
-        // buscar
-        Command("g", tr("busca en la web", "searches the web")) { q -> Action(q, "web") { web(q) } },
-        Command("m", tr("busca en mapas", "searches maps")) { q -> Action(q, tr("mapas", "maps")) { view("geo:0,0?q=" + enc(q)) } },
         Command("ir|go", tr("navega a un lugar", "navigates to a place")) { q -> Action(q, tr("navegar", "navigate")) { view("google.navigation:q=" + enc(q)) } },
-        Command("yt", tr("busca en youtube", "searches youtube")) { q -> Action(q, "youtube") { view("https://www.youtube.com/results?search_query=" + enc(q)) } },
         // teléfono
         Command("luz|light", tr("linterna", "flashlight"), false) { Action(tr("linterna", "flashlight"), shown("luz")) { sh.toggleTorch() } },
         Command("foto|photo", tr("abre la cámara", "opens the camera"), false) { Action(tr("cámara", "camera"), tr("foto", "photo")) { go(Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA)) } },
-        Command("video", tr("graba un video", "records a video"), false) { Action("video", tr("cámara", "camera")) { go(Intent(MediaStore.INTENT_ACTION_VIDEO_CAMERA)) } },
         Command("vol", tr("volumen de la música, %", "music volume, %"), choices = nums(0, 25, 50, 75, 100)) { a -> a.removeSuffix("%").toIntOrNull()?.takeIf { it in 0..100 }?.let { v -> Action("$v%", tr("volumen", "volume")) {
             runCatching { sh.ctx.getSystemService(AudioManager::class.java).run { setStreamVolume(AudioManager.STREAM_MUSIC, Math.round(getStreamMaxVolume(AudioManager.STREAM_MUSIC) * v / 100f), AudioManager.FLAG_SHOW_UI) } }
                 .onFailure { App.repo.toast(tr("El teléfono no lo permite ahora", "The phone doesn't allow it right now")) } } } },
         Command("pausa|pause", tr("pausa o sigue la música", "pauses or resumes music"), false) { val on = sh.signals.media()?.playing == true; media(if (on) tr("pausar", "pause") else tr("seguir", "resume")) { if (on) pause() else play() } },
         Command("sig|next", tr("siguiente canción", "next song"), false) { media(tr("siguiente", "next")) { skipToNext() } },
-        Command("ant|prev", tr("canción anterior", "previous song"), false) { media(tr("anterior", "previous")) { skipToPrevious() } },
-        Command("info", tr("detalles de una app", "app details"), choices = ::apps) { q -> app(q)?.let { e -> Action(e.label, tr("información", "app info")) { App.repo.openInfo(e) } } },
-        Command("quita|remove", tr("desinstala una app", "uninstalls an app"), choices = ::apps) { q -> app(q)?.takeIf { it.shortcut == null }?.let { e -> Action(e.label, tr("desinstalar", "uninstall")) {
-            go(Intent(Intent.ACTION_DELETE, Uri.fromParts("package", e.pkg, null)).putExtra(Intent.EXTRA_USER, e.user)) } } },
         Command("casa|home", tr("acciona un dispositivo", "controls a device"), choices = { App.casa.states.values.filter { it.tap != null }.map { it.name } }) { a ->
             App.casa.states.values.mapNotNull { t -> matchScore(normalize(t.name), normalize(a))?.let { t to it } }.minByOrNull { it.second }?.first
                 ?.let { t -> t.tap?.let { o -> Action("${t.name}: ${o.text}", shown("casa")) { sh.house(t, o) } } } },
@@ -132,10 +111,10 @@ class Console(private val sh: Shell) {
         Command("tema|theme", tr("cambia los colores", "changes the colors"), choices = { Theme.all.map { shown(it.id) } }) { a -> Theme.all.firstOrNull { shown(it.id).startsWith(normalize(a)) }?.let { t -> Action(shown(t.id), tr("tema", "theme")) { sh.setTheme(t.id) } } },
         Command("reloj|clock", tr("cambia la carátula", "changes the clock face"), choices = { Clocks.all.map { shown(it.id) } }) { a -> Clocks.all.firstOrNull { shown(it.id).startsWith(normalize(a)) }?.let { d -> Action(shown(d.id), tr("reloj", "clock")) { sh.setClock(d.id) } } },
         Command("ia|ai", tr("quién responde a ?", "who answers ?"), choices = { Ai.all.map { it.id } }) { a -> Ai.all.firstOrNull { it.id.startsWith(normalize(a)) }?.let { i -> Action(i.id, tr("ia principal", "main ai")) { sh.setAi(i.id) } } },
-        Command("wifi", tr("redes", "networks"), false) { Action("wifi", tr("ajuste", "setting"), run = setting(Settings.Panel.ACTION_WIFI)) },
-        Command("bt", "bluetooth", false) { Action("bluetooth", tr("ajuste", "setting"), run = setting(Settings.ACTION_BLUETOOTH_SETTINGS)) },
+        Command("idioma|language", tr("español o inglés", "Spanish or English"), choices = { listOf("auto", "español", "english") }) { a -> listOf("auto", "español", "english").firstOrNull { normalize(it).startsWith(normalize(a)) }?.let { l -> Action(l, tr("idioma", "language")) { sh.setLang(l) } } },
         Command("ocultas|hidden", tr("apps escondidas", "apps you hid"), false) { Action(tr("apps ocultas", "hidden apps"), "pingüino") { sh.showHidden() } },
         Command("config", tr("ajustes de pingüino", "pingüino settings"), false) { Action(tr("configurar", "settings"), "pingüino") { sh.openSettings() } },
+        Command("actualizar|update", tr("busca una versión nueva", "checks for a new version"), false) { Action(tr("actualizar", "update"), "pingüino") { sh.update() } },
         Command("ayuda|help", tr("todo lo que puedo hacer", "everything I can do"), false) { Action(tr("comandos", "commands"), "pingüino") { sh.showHelp() } },
     )
 
@@ -175,11 +154,6 @@ class Console(private val sh: Shell) {
                 .putExtra(CalendarContract.EXTRA_EVENT_BEGIN_TIME, from).putExtra(CalendarContract.EXTRA_EVENT_END_TIME, from + 3_600_000).putExtra(CalendarContract.EXTRA_EVENT_ALL_DAY, e.time == null))
         }
     }
-
-    private fun localIp() = runCatching {
-        java.net.NetworkInterface.getNetworkInterfaces().asSequence().filter { it.isUp && !it.isLoopback }.sortedBy { !it.name.startsWith("wlan") }
-            .flatMap { it.inetAddresses.asSequence() }.firstOrNull { it is java.net.Inet4Address }?.hostAddress
-    }.getOrNull()
 
     /** Órdenes explícitas: van antes que las apps. La primera es la mejor. */
     fun exact(raw: String): List<Action> {
