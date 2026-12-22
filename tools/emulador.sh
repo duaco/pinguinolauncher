@@ -18,17 +18,23 @@ for n in re.findall(r"<node [^>]*>", sys.stdin.read()):
 # 1080×2340 a 480 dpi = Galaxy S23
 sh_ wm size 1080x2340; sh_ wm density 480; sleep 3
 adb install -r pinguino.apk; adb logcat -c
-sh_ cmd package set-home-activity $PKG/.HomeActivity
+# recién arrancado, el emulador va lento y el cambio de rol puede agotar su tiempo: se reintenta
+for i in 1 2 3 4 5; do
+  sh_ cmd role add-role-holder android.app.role.HOME $PKG
+  sh_ cmd role get-role-holders android.app.role.HOME | grep -q $PKG && break; sleep 8
+done
 sh_ cmd notification allow_listener $PKG/$PKG.NotifService
 sh_ pm grant $PKG android.permission.READ_CALENDAR
 sh_ appwidget grantbind --package $PKG --user 0
-sh_ input keyevent KEYCODE_HOME; sleep 3
+sh_ input keyevent KEYCODE_HOME; sleep 6
 sh_ cmd notification post -t Prueba tag "hola" >/dev/null
 shot 1-inicio
 sh_ dumpsys activity activities | grep -m1 -E 'topResumedActivity|mResumedActivity' | grep -q $PKG && ok "es el inicio" || bad "no es el inicio"
 
 # el dial, en un solo gesto: bajar → sintonizar → subir → soltar
-B=$(dump | grep -o 'content-desc="Dial de apps[^>]*' | grep -o 'bounds="[^"]*"' | grep -oE '[0-9]+' | tr '\n' ' '); set -- $B; echo "dial: $B"
+B=$(dump | grep -o 'content-desc="Dial de apps[^>]*' | grep -o 'bounds="[^"]*"' | grep -oE '[0-9]+' | tr '\n' ' '); echo "dial: $B"
+[ -n "$B" ] || { bad "no se ve el dial"; adb logcat -d | grep -E "AndroidRuntime|$PKG" | tail -60 | tee $OUT/log.txt; exit 1; }
+set -- $B
 Y=$(( ($2 + $4) / 2 )); X=$(( $1 + ($3 - $1) * 25 / 100 ))
 sh_ "input motionevent DOWN 540 $Y; input motionevent MOVE 480 $Y; input motionevent MOVE $X $Y; input motionevent MOVE $X $(( $2 - 100 )); input motionevent MOVE $((X+60)) $(( $2 - 140 ))"
 shot 2-dial 0
