@@ -132,6 +132,19 @@ class ScreenTest {
         a.onBackPressed(); settle(); assertEquals(View.GONE, a.drawer.visibility)
     }
 
+    @Test fun deslizarMuyRapidoSobreUnaAppAbreElPanel() {
+        start(); val y = a.pager.height * .6f; val w = a.pager.width
+        // el sistema puede agrupar todo el gesto en un solo MOVE, y sin velocidad útil al soltar
+        touch(a.pager, MotionEvent.ACTION_DOWN, w * .85f, y); touch(a.pager, MotionEvent.ACTION_MOVE, w * .15f, y)
+        ShadowLooper.idleMainLooper(80, java.util.concurrent.TimeUnit.MILLISECONDS)
+        touch(a.pager, MotionEvent.ACTION_UP, w * .15f, y); settle()
+        assertEquals(1, a.pager.page); assertEquals(View.VISIBLE, a.panel.visibility)
+        touch(a.pager, MotionEvent.ACTION_DOWN, w * .15f, 40f); touch(a.pager, MotionEvent.ACTION_MOVE, w * .85f, 40f)
+        ShadowLooper.idleMainLooper(80, java.util.concurrent.TimeUnit.MILLISECONDS)
+        touch(a.pager, MotionEvent.ACTION_UP, w * .85f, 40f); settle()
+        assertEquals(0, a.pager.page)
+    }
+
     @Test fun temasSeDibujan() {
         for (t in Theme.all) { App.store.themeDay = t.id; start(); shot("tema-${t.id}"); c.pause().stop().destroy() }
     }

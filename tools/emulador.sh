@@ -52,7 +52,7 @@ tap '^(clock|reloj)$'; shot 9-widgets 0; tap '^[0-9]+×[0-9]+$'; shot 10-panel-c
 sh_ dumpsys appwidget | grep -A4 "hostId.*$PKG" | head -5
 N=$(sh_ dumpsys appwidget | sed -n '/^Widgets:/,/^Hosts:/p' | grep -c "$PKG"); [ "$N" -gt 0 ] && ok "widget de Android alojado" || bad "no quedó ningún widget"
 sh_ input keyevent KEYCODE_HOME; sleep 1; sh_ input swipe 540 1000 540 1700 150; shot 11-notificaciones 2; sh_ cmd statusbar collapse; sleep 1
-sh_ cmd uimode night yes; shot 12-noche 3
+sh_ cmd uimode night yes; shot 12-noche 8
 # 1440×3088 a 600 dpi = Galaxy S23 Ultra
 sh_ wm size 1440x3088; sh_ wm density 600; sleep 4; sh_ input keyevent KEYCODE_HOME; shot 13-ultra 3
 

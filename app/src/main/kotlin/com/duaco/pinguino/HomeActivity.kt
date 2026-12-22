@@ -130,6 +130,7 @@ class HomeActivity : Activity(), Shell, Desk {
         }
         setContentView(root)
         paintBars(window, ui.t)
+        root.postDelayed({ paintBars(window, ui.t) }, 600) // el cambio de día a noche puede pisar el primer ajuste
         appsChanged()
     }
 
@@ -153,6 +154,7 @@ class HomeActivity : Activity(), Shell, Desk {
             addAction(Intent.ACTION_TIME_TICK); addAction(Intent.ACTION_TIME_CHANGED); addAction(Intent.ACTION_TIMEZONE_CHANGED)
             addAction(Intent.ACTION_POWER_CONNECTED); addAction(Intent.ACTION_POWER_DISCONNECTED)
         })
+        paintBars(window, ui.t)
         refresh()
     }
     override fun onPause() { super.onPause(); NotifService.listener = null; unregisterReceiver(minute); home.removeCallbacks(second) }

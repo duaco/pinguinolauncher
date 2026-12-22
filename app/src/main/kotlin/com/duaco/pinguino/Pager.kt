@@ -53,7 +53,7 @@ class Pager(ui: Ui, private val cb: Callback) : FrameLayout(ui.ctx) {
     private fun decide(e: MotionEvent) {
         if (mode != 0) return
         val dx = abs(e.x - x0); val dy = abs(e.y - y0)
-        if (dx > slop && dx > dy * 1.2f) { mode = 1; from = pos; x0 = e.x } else if (page == 0 && dy > slop * 1.5f) mode = 2
+        if (dx > slop && dx > dy * 1.2f) { mode = 1; from = pos; x0 += if (e.x > x0) slop else -slop } // conserva lo ya recorrido else if (page == 0 && dy > slop * 1.5f) mode = 2
     }
 
     @SuppressLint("ClickableViewAccessibility")
@@ -67,6 +67,7 @@ class Pager(ui: Ui, private val cb: Callback) : FrameLayout(ui.ctx) {
                 vt?.computeCurrentVelocity(1000); val v = vt?.xVelocity ?: 0f; vt?.recycle(); vt = null
                 val fling = 500 * resources.displayMetrics.density
                 if (mode == 2 && e.actionMasked == MotionEvent.ACTION_UP) { val dy = e.y - y0; if (dy < -slop * 4) cb.up() else if (dy > slop * 4) cb.down() }
+                if (mode == 1 && e.actionMasked == MotionEvent.ACTION_UP) pos = (from - (e.x - x0) / width).coerceIn(0f, childCount - 1f)
                 if (mode == 1) go(if (v < -fling) page + 1 else if (v > fling) page - 1 else Math.round(pos))
                 else if (pos != page.toFloat()) go(page)
                 mode = 0
