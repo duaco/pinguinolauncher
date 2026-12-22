@@ -37,7 +37,9 @@ NEW=$(python3 -c 'import json; print(json.load(open("version.json"))["code"])')
 python3 -m http.server 8099 >/dev/null 2>&1 & WEB=$!
 sh_ appops set $PKG REQUEST_INSTALL_PACKAGES allow; sleep 2; sh_ input keyevent KEYCODE_HOME; sleep 4
 sh_ input swipe 540 1800 540 1000 200; sleep 2; tap 'for commands'; sh_ input text "/update"; sleep 1; sh_ input keyevent KEYCODE_ENTER; sleep 3
-shot 1b-ofrece 0; tap '^install$'; sleep 6; shot 1c-confirma 0; tap '^(update|install)$'
+shot 1b-ofrece 0; tap '^install$'; sleep 6; shot 1c-confirma 0
+# Android puede pedir confirmación o no, según quién instaló la versión anterior
+[ "$(version)" = "$NEW" ] || tap '^(update|install)$'
 for i in 1 2 3 4 5 6 7 8 9 10; do [ "$(version)" = "$NEW" ] && break; sleep 2; done
 [ "$(version)" = "$NEW" ] && ok "se actualizó sola a la $NEW" || { bad "no se actualizó: sigue en $(version)"; adb install -r pinguino.apk; }
 kill $WEB; sleep 6; shot 1d-actualizada 0
@@ -67,6 +69,7 @@ T=$(dump | grep -o 'class="android.widget.EditText"[^>]*' | grep -o 'bounds="[^"
 set -- $T; sh_ input tap $(( ($1 + $3) / 2 )) $(( ($2 + $4) / 2 )); sleep 2
 sh_ input text "se"; shot 5-busqueda 2
 sh_ input keyevent KEYCODE_DEL KEYCODE_DEL; sh_ input text "/"; shot 5b-comandos 2; dump | grep -q 'text="/tel"\|text="/t"' && ok "la barra muestra los comandos" || bad "la barra no muestra comandos"
+sh_ input keyevent KEYCODE_DEL; sh_ input text "/dice"; sleep 1; sh_ input keyevent KEYCODE_ENTER; sleep 1; shot 5c-dado 0; sleep 3; shot 5d-dado 0; dump | grep -q 'tap to throw again' && ok "el dado cae y da un resultado" || bad "el dado no terminó"
 sh_ input keyevent KEYCODE_HOME; sleep 2
 sh_ input swipe 900 1200 150 1200 150; shot 6-panel
 tap '^\+ add'; shot 7-agregar 0; tap '^widget$'; shot 8-apps 0
