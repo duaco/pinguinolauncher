@@ -126,7 +126,7 @@ class Drawer(private val ui: Ui, private val console: Console, private val cb: C
     private fun home(): List<Any> {
         val all = App.repo.favs(); number = minOf(cb.favsAtHome(), all.size)
         val more = all.drop(number)
-        val top = if (more.isEmpty()) listOf(Head("mantén presionada una app para sumarla a favoritos")) else listOf(Head("siguen tus favoritos")) + more + Head("todas")
+        val top = if (more.isEmpty()) listOf(Head("mantén una app para hacerla favorita")) else listOf(Head("siguen tus favoritos")) + more + Head("todas")
         letters = top.size
         return top + App.repo.visible
     }
