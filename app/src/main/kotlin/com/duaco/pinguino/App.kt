@@ -1,0 +1,24 @@
+package com.duaco.pinguino
+
+import android.app.Application
+import android.appwidget.AppWidgetHost
+import android.os.Handler
+import android.os.Looper
+
+class App : Application() {
+    override fun onCreate() {
+        super.onCreate()
+        store = Store(this)
+        repo = Repo(this)
+        host = AppWidgetHost(this, HOST_ID)
+        repo.start()
+    }
+
+    companion object {
+        const val HOST_ID = 0x0D0A
+        lateinit var store: Store
+        lateinit var repo: Repo
+        lateinit var host: AppWidgetHost
+        val main = Handler(Looper.getMainLooper())
+    }
+}

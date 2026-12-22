@@ -1,0 +1,157 @@
+package com.duaco.pinguino
+
+import android.app.Activity
+import android.content.ComponentName
+import android.content.Intent
+import android.content.IntentFilter
+import android.content.pm.ActivityInfo
+import android.content.pm.ApplicationInfo
+import android.content.pm.LauncherActivityInfo
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.os.SystemClock
+import android.view.MotionEvent
+import android.view.View
+import org.junit.Assert.*
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import org.robolectric.android.controller.ActivityController
+import org.robolectric.shadows.ShadowLooper
+import java.io.File
+import java.time.LocalDate
+
+/** Recorre el launcher en tamaño S23 y S23 Ultra. Deja capturas en /shots. */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [34], qualifiers = "es-rMX-w360dp-h780dp-xxhdpi")
+class ScreenTest {
+    private lateinit var c: ActivityController<HomeActivity>
+    private val a get() = c.get()
+
+    private val names = ("WhatsApp,Cámara,Claude,Chrome,Teléfono,Spotify,Google Maps,Gmail,Galería,Ajustes,Calculadora,Calendario,Clima,Contactos," +
+        "Discord,Drive,Duolingo,Excel,Facebook,Fotos,GitHub,Instagram,Kindle,LinkedIn,Mensajes,Netflix,Notion,Outlook,Paint,Pinterest,Reloj,Samsung Health," +
+        "Slack,Telegram,Termux,TikTok,Todoist,Uber,Waze,X,YouTube,Zoom,9GAG").split(",")
+
+    @Before fun setUp() {
+        val app = RuntimeEnvironment.getApplication()
+        val la = shadowOf(app.getSystemService(android.content.pm.LauncherApps::class.java))
+        for (n in names) la.addActivity(android.os.Process.myUserHandle(), fakeApp(n))
+        App.repo.reload(); settle()
+        shadowOf(app.getSystemService(android.os.BatteryManager::class.java)).setIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY, 76)
+        val today = LocalDate.now().toEpochDay()
+        App.store.habitDays = setOf(today - 1, today - 2, today - 3, today - 5)
+        App.store.addNote("comprar café en grano"); App.store.addNote("renovar pasaporte")
+        App.store.favs = listOf("WhatsApp", "Cámara", "Claude", "Chrome", "Spotify", "Gmail").map { n -> App.repo.all.first { it.label == n }.key }
+        NotifService.counts = mapOf(App.repo.byKey(App.store.favs!![0])!!.pkg to 3, App.repo.byKey(App.store.favs!![5])!!.pkg to 12)
+        repeat(5) { App.store.recordLaunch(App.store.favs!![0], 9) }; repeat(3) { App.store.recordLaunch(App.store.favs!![2], 11) }
+    }
+
+    private fun fakeApp(n: String): LauncherActivityInfo {
+        val pkg = "app." + normalize(n).replace(Regex("[^a-z0-9]"), "").let { "x$it" }
+        val m = org.mockito.Mockito.mock(LauncherActivityInfo::class.java)
+        org.mockito.Mockito.`when`(m.componentName).thenReturn(ComponentName(pkg, "$pkg.Main"))
+        org.mockito.Mockito.`when`(m.label).thenReturn(n)
+        org.mockito.Mockito.`when`(m.applicationInfo).thenReturn(ApplicationInfo().apply { packageName = pkg })
+        org.mockito.Mockito.`when`(m.getIcon(0)).thenAnswer { fakeIcon(n) }
+        return m
+    }
+
+    private fun fakeIcon(n: String) = object : android.graphics.drawable.ColorDrawable() {
+        override fun draw(c: Canvas) {
+            val s = bounds.width().toFloat(); val p = android.graphics.Paint(1)
+            p.shader = android.graphics.LinearGradient(0f, 0f, s, s, android.graphics.Color.HSVToColor(floatArrayOf(n.hashCode().mod(360).toFloat(), .9f, .9f)),
+                android.graphics.Color.HSVToColor(floatArrayOf(n.length * 40f % 360, .8f, .35f)), android.graphics.Shader.TileMode.CLAMP)
+            c.drawRoundRect(0f, 0f, s, s, s * .3f, s * .3f, p)
+            p.shader = null; p.color = -1; p.textSize = s * .7f; p.isFakeBoldText = true; p.textAlign = android.graphics.Paint.Align.CENTER
+            c.drawText(n.take(1), s / 2, s * .75f, p)
+        }
+    }
+
+    private fun settle() { repeat(3) { App.repo.io.submit {}.get(); ShadowLooper.idleMainLooper(400, java.util.concurrent.TimeUnit.MILLISECONDS) } }
+    private fun start() { c = Robolectric.buildActivity(HomeActivity::class.java).setup(); settle() }
+    private fun shot(name: String) {
+        settle()
+        val v = a.window.decorView
+        val b = Bitmap.createBitmap(v.width, v.height, Bitmap.Config.ARGB_8888); v.draw(Canvas(b))
+        val f = File(System.getProperty("user.dir")!!).let { if (it.name == "app") it.parentFile else it }.resolve("shots/$name.png")
+        f.parentFile.mkdirs(); f.outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+    private fun touch(v: View, act: Int, x: Float, y: Float) {
+        val t = SystemClock.uptimeMillis(); val e = MotionEvent.obtain(t, t, act, x, y, 0); v.dispatchTouchEvent(e); e.recycle()
+    }
+    private fun xOf(s: Char): Float { val d = a.resources.displayMetrics.density; val i = a.dial.sections.indexOf(s); return 20 * d + i * (a.dial.width - 40 * d) / (a.dial.sections.size - 1) }
+
+    @Test fun recorridoS23() {
+        start(); shot("s23-1-inicio")
+        a.pager.go(1, false); shot("s23-2-panel")
+        a.panel.scrollTo(0, 100000); shot("s23-3-panel-abajo"); a.pager.go(0, false)
+        a.openDrawer(Repo.STAR, false); shot("s23-4-cajon")
+        a.drawer.input.setText("ca"); shot("s23-5-busqueda")
+        a.drawer.input.setText("15*4+2"); shot("s23-6-consola")
+        a.closeDrawer(false); a.openSettings(); shot("s23-7-ajustes")
+        a.sheets.clear(); a.showHelp(); shot("s23-8-ayuda"); a.sheets.clear()
+        a.startFocus(32); shot("s23-9-inmersion")
+    }
+
+    @Test @Config(qualifiers = "es-rMX-w384dp-h824dp-night-560dpi")
+    fun recorridoUltraDeNoche() {
+        start(); shot("ultra-1-inicio")
+        a.pager.go(1, false); shot("ultra-2-panel"); a.pager.go(0, false)
+        a.openDrawer(Repo.STAR, false); shot("ultra-3-cajon"); a.closeDrawer(false)
+    }
+
+    @Test fun dialEligeYAbreEnUnGesto() {
+        start(); val d = a.resources.displayMetrics.density
+        val x = xOf('C')
+        touch(a.dial, MotionEvent.ACTION_DOWN, xOf('M'), 60f); touch(a.dial, MotionEvent.ACTION_MOVE, x, 60f)
+        assertEquals('C', a.tune.section)
+        assertEquals(View.VISIBLE, a.tune.visibility)
+        assertNull(a.tune.picked())
+        // en diagonal hacia arriba: la letra no debe cambiar
+        touch(a.dial, MotionEvent.ACTION_MOVE, x, -20 * d); touch(a.dial, MotionEvent.ACTION_MOVE, x + 90 * d, -(24 + 46 * 1.5f) * d)
+        assertEquals('C', a.tune.section)
+        val e = a.tune.picked(); assertNotNull(e); shot("s23-0-dial")
+        assertEquals("Claude", a.tune.list[0].label) // la más usada, junto al pulgar
+        val before = App.store.use(e!!.key)
+        touch(a.dial, MotionEvent.ACTION_UP, x + 90 * d, -(24 + 46 * 1.5f) * d); settle()
+        assertTrue("debió abrir ${e.label}", App.store.use(e.key) > before)
+        assertEquals(View.INVISIBLE, a.tune.visibility)
+    }
+
+    @Test fun dialTocarAbreCajonYSoltarSinElegirTambien() {
+        start()
+        touch(a.dial, MotionEvent.ACTION_DOWN, xOf('S'), 60f); touch(a.dial, MotionEvent.ACTION_UP, xOf('S'), 60f); settle()
+        assertEquals(View.VISIBLE, a.drawer.visibility)
+        a.onBackPressed(); settle(); assertEquals(View.GONE, a.drawer.visibility)
+    }
+
+    @Test fun temasSeDibujan() {
+        for (t in Theme.all) { App.store.themeDay = t.id; start(); shot("tema-${t.id}"); c.pause().stop().destroy() }
+    }
+
+    @Test fun respaldoIdaYVuelta() {
+        start(); val json = App.store.export(); val favs = App.store.favs
+        App.store.favs = emptyList(); App.store.notes = emptyList(); App.store.panel = App.store.panel + Store.Item("w", "9")
+        App.store.import(json)
+        assertEquals(favs, App.store.favs); assertEquals(2, App.store.notes.size); assertTrue(App.store.panel.all { it.type == "m" })
+        assertThrows(Exception::class.java) { App.store.import("{}") }
+    }
+
+    @Test fun consola() {
+        start(); val k = Console(a)
+        assertEquals("= 62", k.exact("15*4+2")[0].title)
+        assertEquals("temporizador", k.exact("t 10")[0].hint)
+        assertTrue(k.exact("t").isEmpty()); assertTrue(k.exact("teams").isEmpty())
+        assertEquals("claude", k.exact("?hola")[0].hint)
+        assertEquals(19 to 30, Console.parseTime("7:30 pm")); assertNull(Console.parseTime("27:00"))
+        k.exact("+pan")[0].run(); assertEquals("pan", App.store.notes[0].text)
+        assertEquals(listOf("claude", "web"), k.fallback("clima").map { it.hint })
+    }
+}

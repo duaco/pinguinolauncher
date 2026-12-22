@@ -1,0 +1,193 @@
+package com.duaco.pinguino
+
+import android.annotation.SuppressLint
+import android.text.Editable
+import android.text.InputType
+import android.text.TextWatcher
+import android.view.Gravity
+import android.view.KeyEvent
+import android.view.MotionEvent
+import android.view.View
+import android.view.ViewGroup
+import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputMethodManager
+import android.widget.AbsListView
+import android.widget.BaseAdapter
+import android.widget.EditText
+import android.widget.FrameLayout
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.ListView
+import android.widget.TextView
+import kotlin.math.abs
+
+/** Cajón de apps + consola. La búsqueda vive abajo, donde llega el pulgar. */
+@SuppressLint("ViewConstructor", "ClickableViewAccessibility")
+class Drawer(private val ui: Ui, private val console: Console, private val cb: Callback) : LinearLayout(ui.ctx) {
+    interface Callback {
+        fun open(e: Entry, v: View)
+        fun menu(e: Entry)
+        fun close()
+        fun section(s: Char)
+    }
+
+    private val icons = Icons(ui)
+    private var rows: List<Any> = emptyList()
+    private var onlyHidden = false
+    private val count = ui.label("")
+    private val list = ListView(context)
+    val input = EditText(context)
+    private val adapter = Rows()
+
+    init {
+        orientation = VERTICAL; setBackgroundColor(ui.t.bg); isClickable = true
+        addView(ui.row(count, View(context), ui.label("cerrar ×", ui.t.ink).apply {
+            setPadding(ui.dp(16), ui.dp(16), ui.dp(24), ui.dp(16)); setOnClickListener { cb.close() }
+        }).apply { getChildAt(1).layoutParams = lp(0, 1, 1f); count.layoutParams = lp(WRAP, WRAP, l = ui.dp(24)) }, lp(MATCH, WRAP))
+        list.apply {
+            adapter = this@Drawer.adapter; divider = null; dividerHeight = 0; isVerticalScrollBarEnabled = false
+            selector = android.graphics.drawable.ColorDrawable(0); overScrollMode = OVER_SCROLL_NEVER
+            clipToPadding = false; setPadding(0, 0, 0, ui.dp(10))
+            setOnItemClickListener { _, v, i, _ -> activate(rows[i], v) }
+            setOnItemLongClickListener { _, _, i, _ -> (rows[i] as? Entry)?.let { ui.tick(this, true); cb.menu(it) }; true }
+            setOnScrollListener(object : AbsListView.OnScrollListener {
+                override fun onScrollStateChanged(v: AbsListView, s: Int) { if (s == 1) hideKeys() }
+                override fun onScroll(v: AbsListView, first: Int, n: Int, total: Int) {
+                    if (input.text.isEmpty()) (rows.getOrNull(first) as? Entry)?.let { cb.section(it.section) }
+                }
+            })
+        }
+        addView(list, lp(MATCH, 0, 1f))
+        input.apply {
+            background = null; typeface = ui.text; setTextSize(0, ui.sp(17f)); setTextColor(ui.t.ink); setHintTextColor(ui.t.dim)
+            hint = "app, 15*4, ?claude, ayuda"; isSingleLine = true; includeFontPadding = false; highlightColor = ui.t.faint
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+            imeOptions = EditorInfo.IME_ACTION_GO or EditorInfo.IME_FLAG_NO_EXTRACT_UI
+            textCursorDrawable = ui.box(ui.t.accent, 0f).apply { setSize(ui.dp(9), ui.dp(20)) }
+            setPadding(ui.dp(10), 0, ui.dp(8), 0)
+            setOnEditorActionListener { v, a, ev ->
+                if (a == EditorInfo.IME_ACTION_GO || ev?.keyCode == KeyEvent.KEYCODE_ENTER && ev.action == KeyEvent.ACTION_DOWN) {
+                    if (text.isNotBlank()) rows.lastOrNull()?.let { activate(it, v) }
+                }
+                true
+            }
+            addTextChangedListener(object : TextWatcher {
+                override fun beforeTextChanged(s: CharSequence, a: Int, b: Int, c: Int) = Unit
+                override fun onTextChanged(s: CharSequence, a: Int, b: Int, c: Int) = Unit
+                override fun afterTextChanged(s: Editable) = refresh(true)
+            })
+        }
+        addView(ui.row(ui.tv("❯", 17f, ui.t.accent, ui.pixel), input).apply {
+            background = ui.box(ui.t.bg, 12f, ui.t.dim); setPadding(ui.dp(14), 0, ui.dp(6), 0)
+            input.layoutParams = lp(0, MATCH, 1f)
+        }, lp(MATCH, ui.dp(50), l = ui.dp(16), r = ui.dp(16), b = ui.dp(10)))
+    }
+
+    private fun activate(r: Any, v: View) = when (r) {
+        is Entry -> cb.open(r, v)
+        is Action -> { r.run(); if (visibility == VISIBLE && !stay) cb.close() else stay = false }
+        else -> Unit
+    }
+    /** Un comando que muestra algo dentro del cajón lo marca para que no se cierre. */
+    var stay = false
+
+    fun refresh(typed: Boolean = false) {
+        val q = input.text.toString()
+        val searching = q.isNotBlank()
+        if (searching) onlyHidden = false
+        rows = when {
+            onlyHidden -> App.repo.all.filter { it.key in App.store.hidden }
+            !searching -> App.repo.visible
+            else -> { // el mejor resultado queda abajo, pegado al teclado
+                val apps = App.repo.search(q)
+                if (typed && App.store.autoLaunch == "sí" && apps.size == 1 && q.trim().length > 2 && console.exact(q).isEmpty()) {
+                    input.setText(""); cb.open(apps[0], this); return
+                }
+                (console.exact(q) + apps + console.fallback(q)).asReversed()
+            }
+        }
+        list.isStackFromBottom = searching
+        count.text = when {
+            onlyHidden -> "${rows.size} OCULTAS"
+            searching -> "${rows.count { it is Entry }} APPS"
+            else -> "${rows.size} APPS"
+        }
+        adapter.notifyDataSetChanged()
+        list.setSelection(if (searching) rows.size - 1 else if (typed) 0 else list.firstVisiblePosition)
+    }
+
+    fun open(section: Char, keys: Boolean) {
+        stay = false
+        onlyHidden = false; if (input.text.isNotEmpty()) input.setText("") else refresh()
+        jump(section)
+        if (keys) showKeys()
+    }
+    fun showHidden() { onlyHidden = true; stay = true; if (input.text.isNotEmpty()) { input.setText(""); onlyHidden = true }; refresh(); hideKeys() }
+    fun jump(section: Char) {
+        if (input.text.isNotEmpty()) input.setText("")
+        val i = if (section == Repo.STAR) 0 else rows.indexOfFirst { it is Entry && it.section == section }
+        list.setSelection(i.coerceAtLeast(0))
+    }
+    fun showKeys() { input.requestFocus(); input.post { imm().showSoftInput(input, 0) } }
+    fun hideKeys() { imm().hideSoftInputFromWindow(windowToken, 0); input.clearFocus() }
+    private fun imm() = context.getSystemService(InputMethodManager::class.java)
+
+    // tirar hacia abajo desde el principio de la lista cierra el cajón
+    private var y0 = 0f; private var x0 = 0f; private var fromTop = false
+    override fun dispatchTouchEvent(e: MotionEvent): Boolean {
+        when (e.actionMasked) {
+            MotionEvent.ACTION_DOWN -> { y0 = e.y; x0 = e.x; fromTop = input.text.isEmpty() && !list.canScrollVertically(-1) }
+            MotionEvent.ACTION_MOVE -> if (fromTop && e.y - y0 > ui.dp(90) && abs(e.x - x0) < e.y - y0) {
+                fromTop = false
+                val c = MotionEvent.obtain(e).apply { action = MotionEvent.ACTION_CANCEL }; super.dispatchTouchEvent(c); c.recycle()
+                cb.close(); return true
+            }
+        }
+        return super.dispatchTouchEvent(e)
+    }
+
+    private inner class Row : LinearLayout(context) {
+        val mark = ui.tv("", 13f, ui.t.accent, ui.pixel)
+        val icon = ImageView(context)
+        val name = ui.tv("", 20f)
+        val side: TextView = ui.tv("", 12f, ui.t.accent, ui.pixel)
+        init {
+            gravity = Gravity.CENTER_VERTICAL; setPadding(ui.dp(24), 0, ui.dp(24), 0); minimumHeight = ui.dp(50)
+            addView(mark, lp(ui.dp(22), WRAP))
+            icon.importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
+            addView(icon, lp(ui.dp(32), ui.dp(32), r = ui.dp(14)))
+            addView(name, lp(0, WRAP, 1f)); addView(side, lp(WRAP, WRAP, l = ui.dp(10)))
+        }
+    }
+
+    private inner class Rows : BaseAdapter() {
+        override fun getCount() = rows.size
+        override fun getItem(i: Int) = rows[i]
+        override fun getItemId(i: Int) = i.toLong()
+        override fun getView(i: Int, old: View?, parent: ViewGroup): View {
+            val r = old as? Row ?: Row().apply { layoutParams = AbsListView.LayoutParams(MATCH, ui.dp(50)) }
+            val item = rows[i]
+            val searching = input.text.isNotBlank()
+            val best = searching && i == rows.size - 1
+            r.name.setTextColor(if (searching && !best) Ui.mix(ui.t.dim, ui.t.ink, .4f) else ui.t.ink)
+            when (item) {
+                is Entry -> {
+                    val prev = rows.getOrNull(i - 1) as? Entry
+                    r.mark.text = if (searching) (if (best) "■" else "") else if (prev?.section != item.section) item.section.toString() else ""
+                    r.icon.visibility = if (icons.enabled) VISIBLE else GONE
+                    if (icons.enabled) icons.into(r.icon, item)
+                    r.name.text = item.label
+                    val n = NotifService.counts[item.pkg] ?: 0
+                    r.side.text = if (n > 0) n.toString() else ""; r.side.setTextColor(ui.t.accent)
+                }
+                is Action -> {
+                    r.mark.text = if (best) "■" else ""
+                    r.icon.visibility = GONE; r.icon.tag = null
+                    r.name.text = item.title
+                    r.side.text = item.hint.uppercase(); r.side.setTextColor(ui.t.dim)
+                }
+            }
+            return r
+        }
+    }
+}

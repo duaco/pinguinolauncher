@@ -1,0 +1,375 @@
+package com.duaco.pinguino
+
+import android.Manifest
+import android.annotation.SuppressLint
+import android.app.Activity
+import android.app.role.RoleManager
+import android.appwidget.AppWidgetManager
+import android.appwidget.AppWidgetProviderInfo
+import android.content.BroadcastReceiver
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.content.res.Configuration
+import android.hardware.camera2.CameraCharacteristics
+import android.hardware.camera2.CameraManager
+import android.net.Uri
+import android.os.Bundle
+import android.provider.Settings
+import android.view.View
+import android.view.Window
+import android.view.WindowInsets
+import android.view.WindowInsetsController
+import android.widget.FrameLayout
+import android.widget.LinearLayout
+
+fun currentTheme(c: Context): Theme {
+    val night = c.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
+    return Theme.of(if (night) App.store.themeNight else App.store.themeDay)
+}
+
+fun paintBars(w: Window, t: Theme) {
+    w.setDecorFitsSystemWindows(false)
+    w.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(t.bg))
+    val m = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
+    w.decorView.windowInsetsController?.setSystemBarsAppearance(if (t.dark) 0 else m, m)
+}
+
+class HomeActivity : Activity(), Shell, Desk {
+    override val ctx: Context get() = this
+    override lateinit var signals: Signals
+    private lateinit var ui: Ui
+    private lateinit var console: Console
+    private lateinit var widgets: WidgetFlow
+    lateinit var pager: Pager; private set
+    lateinit var home: HomePage; private set
+    lateinit var panel: Panel; private set
+    lateinit var drawer: Drawer; private set
+    lateinit var dial: DialView; private set
+    lateinit var tune: TuneView; private set
+    lateinit var sheets: Sheets; private set
+    private lateinit var main: LinearLayout
+    private var panelStale = true
+    private var torch = false
+
+    private val minute = object : BroadcastReceiver() { override fun onReceive(c: Context, i: Intent) = refresh() }
+    private val second = object : Runnable { override fun run() { if (home.refreshClock()) home.postDelayed(this, 1000 - System.currentTimeMillis() % 1000) } }
+    private val appsChanged: () -> Unit = {
+        dial.sections = App.repo.sections; home.refreshFavs()
+        if (drawer.visibility == View.VISIBLE) drawer.refresh()
+    }
+
+    override fun onCreate(b: Bundle?) {
+        super.onCreate(b)
+        signals = Signals(this); console = Console(this); widgets = WidgetFlow(this)
+        build()
+        App.repo.listen(appsChanged)
+    }
+
+    @SuppressLint("ClickableViewAccessibility")
+    private fun build() {
+        ui = Ui(this, currentTheme(this))
+        home = HomePage(ui, signals, object : HomePage.Callback {
+            override fun open(e: Entry, v: View) = App.repo.launch(e, v)
+            override fun favMenu(e: Entry) = appMenu(e, true)
+            override fun prompt() = openDrawer(Repo.STAR, true)
+            override fun askClaude() = console.askClaude("")
+            override fun focusMenu() = this@HomeActivity.focusMenu()
+            override fun stopFocus() { FocusReceiver.stop(this@HomeActivity); refresh() }
+        })
+        panel = Panel(ui, this, ::addMenu, ::itemMenu); panelStale = true
+        pager = Pager(ui, object : Pager.Callback {
+            override fun up() = openDrawer(Repo.STAR, true)
+            override fun down() = expandNotifications()
+            override fun hold() { ui.tick(pager, true); openSettings() }
+            override fun doubleTap() { when (App.store.doubleTap) { "luz" -> toggleTorch(); "foco" -> startFocus(Wisdom.DIVE); "claude" -> console.askClaude("") } }
+            override fun page(i: Int) { if (i == 1) panel.refresh() }
+        }).apply { addView(home); addView(panel) }
+        drawer = Drawer(ui, console, object : Drawer.Callback {
+            override fun open(e: Entry, v: View) { App.repo.launch(e, v); drawer.postDelayed({ closeDrawer(false) }, 250) }
+            override fun menu(e: Entry) = appMenu(e, false)
+            override fun close() = closeDrawer(true)
+            override fun section(s: Char) = dial.point(s)
+        }).apply { visibility = View.GONE }
+        tune = TuneView(ui).apply { visibility = View.INVISIBLE }
+        dial = DialView(ui, object : DialView.Callback {
+            override fun onTuneStart() { tune.visibility = View.VISIBLE }
+            override fun onTune(section: Char) = tune.show(section)
+            override fun onAim(up: Float) = tune.aim(up - ui.dp(DIAL_GAP))
+            override fun onRelease(section: Char, tapped: Boolean) {
+                val e = if (tapped) null else tune.picked()
+                if (e != null) {
+                    ui.tick(dial, true); App.repo.launch(e, dial); dial.postDelayed({ tune.visibility = View.INVISIBLE; closeDrawer(false) }, 250)
+                } else {
+                    tune.visibility = View.INVISIBLE
+                    if (drawer.visibility == View.VISIBLE) drawer.jump(section) else openDrawer(section, false)
+                }
+            }
+            override fun onCancel() { tune.visibility = View.INVISIBLE }
+        })
+        sheets = Sheets(ui)
+        val stage = FrameLayout(this).apply { addView(pager); addView(drawer); addView(tune) }
+        main = ui.col().apply {
+            addView(stage, lp(MATCH, 0, 1f))
+            addView(dial, lp(MATCH, ui.dp(64), l = ui.dp(12), r = ui.dp(12), t = ui.dp(DIAL_GAP), b = ui.dp(10)))
+        }
+        val root = FrameLayout(this).apply {
+            setBackgroundColor(ui.t.bg); addView(main); addView(sheets)
+            setOnApplyWindowInsetsListener { _, i ->
+                val bars = i.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
+                val ime = i.getInsets(WindowInsets.Type.ime()).bottom
+                val bottom = maxOf(bars.bottom, ime)
+                main.setPadding(bars.left, bars.top, bars.right, bottom)
+                dial.visibility = if (ime > bars.bottom && sheets.childCount == 0) View.GONE else View.VISIBLE
+                sheets.insets(bars.top, bottom)
+                WindowInsets.CONSUMED
+            }
+        }
+        setContentView(root)
+        paintBars(window, ui.t)
+        appsChanged()
+    }
+
+    private fun rebuild(then: () -> Unit = {}) { val p = pager.page; build(); loadPanel(); pager.go(p, false); refresh(); then() }
+    private fun loadPanel() { panel.rebuild(); panelStale = false; shownPanel = App.store.panel }
+
+    fun refresh() {
+        home.refresh()
+        if (pager.page == 1) panel.refresh()
+        home.removeCallbacks(second); second.run()
+    }
+
+    // ── ciclo de vida: con la pantalla apagada no corre nada ──
+    override fun onStart() { super.onStart(); App.host.startListening(); if (panelStale || shownPanel != App.store.panel) loadPanel() }
+    private var shownPanel: List<Store.Item>? = null
+    override fun onStop() { super.onStop(); runCatching { App.host.stopListening() } }
+    override fun onResume() {
+        super.onResume()
+        NotifService.listener = { home.refreshFavs(); home.refreshMusic() }
+        registerReceiver(minute, IntentFilter().apply {
+            addAction(Intent.ACTION_TIME_TICK); addAction(Intent.ACTION_TIME_CHANGED); addAction(Intent.ACTION_TIMEZONE_CHANGED)
+            addAction(Intent.ACTION_POWER_CONNECTED); addAction(Intent.ACTION_POWER_DISCONNECTED)
+        })
+        refresh()
+    }
+    override fun onPause() { super.onPause(); NotifService.listener = null; unregisterReceiver(minute); home.removeCallbacks(second) }
+    override fun onDestroy() { App.repo.unlisten(appsChanged); super.onDestroy() }
+
+    override fun onNewIntent(i: Intent) { super.onNewIntent(i); sheets.clear(); closeDrawer(false); tune.visibility = View.INVISIBLE; pager.go(0) }
+    @Deprecated("Deprecated in Java")
+    override fun onBackPressed() { if (sheets.back()) return; if (drawer.visibility == View.VISIBLE) closeDrawer(true) else if (pager.page > 0) pager.go(0) }
+    override fun onConfigurationChanged(c: Configuration) { super.onConfigurationChanged(c); rebuild() }
+
+    // ── cajón ──
+    fun openDrawer(s: Char, keys: Boolean) {
+        if (drawer.visibility != View.VISIBLE) {
+            drawer.visibility = View.VISIBLE; drawer.alpha = 0f; drawer.translationY = ui.dp(28f)
+            drawer.animate().alpha(1f).translationY(0f).setDuration(150).withEndAction(null).start()
+            pager.visibility = View.INVISIBLE
+        }
+        drawer.open(s, keys)
+    }
+    fun closeDrawer(anim: Boolean) {
+        if (drawer.visibility != View.VISIBLE) return
+        drawer.hideKeys(); pager.visibility = View.VISIBLE; dial.point(Repo.STAR)
+        if (anim) drawer.animate().alpha(0f).translationY(ui.dp(28f)).setDuration(110).withEndAction { drawer.visibility = View.GONE }.start()
+        else { drawer.animate().cancel(); drawer.visibility = View.GONE }
+    }
+
+    @SuppressLint("WrongConstant", "PrivateApi")
+    private fun expandNotifications() { runCatching { Class.forName("android.app.StatusBarManager").getMethod("expandNotificationsPanel").invoke(getSystemService("statusbar")) } }
+
+    // ── menús ──
+    private fun appMenu(e: Entry, fromHome: Boolean) {
+        val favs = App.store.favs.orEmpty(); val at = favs.indexOf(e.key)
+        val hidden = e.key in App.store.hidden
+        fun setFavs(l: List<String>) { App.store.favs = l; home.refreshFavs() }
+        fun move(d: Int) = setFavs(favs.toMutableList().apply { removeAt(at); add((at + d).coerceIn(0, size), e.key) })
+        val items = ArrayList<Sheets.Item>()
+        for (s in App.repo.shortcutsOf(e)) items += Sheets.Item((s.shortLabel ?: s.id).toString(), "atajo") { App.repo.startShortcut(s) }
+        if (at >= 0) {
+            if (fromHome && at > 0) items += Sheets.Item("subir", "%02d → %02d".format(at, at - 1)) { move(-1) }
+            if (fromHome && at < favs.size - 1) items += Sheets.Item("bajar", "%02d → %02d".format(at, at + 1)) { move(1) }
+            items += Sheets.Item("quitar del inicio") { setFavs(favs - e.key) }
+        } else items += Sheets.Item("poner en el inicio", "${favs.size}/$MAX_FAVS") {
+            if (favs.size >= MAX_FAVS) App.repo.toast("El inicio está lleno: quita una primero") else setFavs(favs + e.key)
+        }
+        items += Sheets.Item("renombrar", if (e.label != e.original) e.original else "") { sheets.ask("Nombre (vacío = original)", e.label) { App.store.rename(e.key, it.takeIf { n -> n.trim() != e.original }); App.repo.reload() } }
+        items += Sheets.Item(if (hidden) "mostrar" else "ocultar") { App.store.hidden = App.store.hidden.let { if (hidden) it - e.key else it + e.key }; App.repo.refilter() }
+        items += Sheets.Item("información") { App.repo.openInfo(e) }
+        items += if (e.shortcut != null) Sheets.Item("eliminar atajo", hot = true) { setFavs(favs - e.key); App.repo.unpin(e) }
+        else Sheets.Item("desinstalar", hot = true) {
+            runCatching { startActivity(Intent(Intent.ACTION_DELETE, Uri.fromParts("package", e.pkg, null)).putExtra(Intent.EXTRA_USER, e.user)) }
+        }
+        sheets.menu(e.label, items)
+    }
+
+    private fun focusMenu() = sheets.menu("inmersión: sin distracciones hasta salir a respirar",
+        listOf(10 to "un chapuzón", 25 to "un pomodoro", Wisdom.DIVE to "récord del emperador", 50 to "más allá del récord").map { (m, h) -> Sheets.Item("$m min", h) { startFocus(m) } })
+
+    private fun addMenu() = sheets.menu("agregar al panel", buildList {
+        add(Sheets.Item("widget de una app", "claude y todas", hot = true) { pickWidget() })
+        for (m in Modules.all) add(Sheets.Item(m.id, m.about) { App.store.panel = listOf(Store.Item("m", m.id)) + App.store.panel; loadPanel() })
+    })
+
+    private fun pickWidget() {
+        val all = getSystemService(android.os.UserManager::class.java).userProfiles.flatMap { AppWidgetManager.getInstance(this).getInstalledProvidersForProfile(it) }
+            .filter { it.widgetCategory and AppWidgetProviderInfo.WIDGET_CATEGORY_HOME_SCREEN != 0 }
+        fun app(p: AppWidgetProviderInfo) = runCatching { packageManager.getApplicationLabel(p.activityInfo.applicationInfo).toString() }.getOrDefault(p.provider.packageName)
+        val d = resources.displayMetrics.density
+        val groups = all.groupBy { it.provider.packageName }.values.sortedWith(compareBy({ it[0].provider.packageName != Repo.CLAUDE }, { normalize(app(it[0])) }))
+        if (groups.isEmpty()) return App.repo.toast("Ninguna app ofrece widgets")
+        sheets.menu("¿de qué app?", groups.map { g ->
+            Sheets.Item(app(g[0]), if (g.size == 1) "1 widget" else "${g.size} widgets", hot = g[0].provider.packageName == Repo.CLAUDE) {
+                sheets.menu(app(g[0]), g.map { p ->
+                    Sheets.Item(p.loadLabel(packageManager), "%.0f×%.0f".format(p.minWidth / d, p.minHeight / d)) {
+                        widgets.start(p, true) { id -> if (id != null) { WidgetFlow.save(this, id); loadPanel(); pager.go(1) } }
+                    }
+                })
+            }
+        })
+    }
+
+    private fun itemMenu(i: Int) {
+        val list = App.store.panel; val it = list.getOrNull(i) ?: return
+        fun set(l: List<Store.Item>) { App.store.panel = l; loadPanel() }
+        fun replace(n: Store.Item) = set(list.toMutableList().apply { this[i] = n })
+        fun move(d: Int) = set(list.toMutableList().apply { removeAt(i); add(i + d, it) })
+        sheets.menu(if (it.type == "m") it.id else "widget", buildList {
+            if (i > 0) add(Sheets.Item("subir") { move(-1) })
+            if (i < list.size - 1) add(Sheets.Item("bajar") { move(1) })
+            add(Sheets.Item(if (it.half) "ancho completo" else "medio ancho", if (it.half) "" else "dos por fila") { replace(it.copy(half = !it.half)) })
+            if (it.type == "w") {
+                add(Sheets.Item("más alto", "${it.height} dp") { replace(it.copy(height = (it.height + 40).coerceAtMost(700))); itemMenu(i) })
+                add(Sheets.Item("más bajo") { replace(it.copy(height = (it.height - 40).coerceAtLeast(60))); itemMenu(i) })
+            }
+            add(Sheets.Item("quitar", hot = true) { if (it.type == "w") App.host.deleteAppWidgetId(it.id.toInt()); set(list - it) })
+        })
+    }
+
+    // ── consola ──
+    override fun setTheme(id: String) {
+        if (resources.configuration.isNightModeActive) App.store.themeNight = id else App.store.themeDay = id
+        rebuild()
+    }
+    override fun startFocus(min: Int) { FocusReceiver.start(this, min); closeDrawer(false); pager.go(0); refresh() }
+    override fun noteAdded() { panel.refresh(); App.repo.toast("Al memo") }
+    override fun showHelp() { drawer.stay = true; drawer.hideKeys(); sheets.page("Ayuda") { c, _ -> help(c) } }
+    override fun showHidden() { drawer.showHidden() }
+    override fun toggleTorch() {
+        runCatching {
+            val cm = getSystemService(CameraManager::class.java)
+            val id = cm.cameraIdList.first { cm.getCameraCharacteristics(it).get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true }
+            torch = !torch; cm.setTorchMode(id, torch)
+        }.onFailure { App.repo.toast("Linterna no disponible") }
+    }
+    override fun ask(title: String, initial: String, done: (String) -> Unit) = sheets.ask(title, initial, done)
+
+    private fun help(c: LinearLayout) {
+        fun head(s: String) = c.addView(ui.label(s, ui.t.accent), lp(MATCH, WRAP, t = ui.dp(22), b = ui.dp(8)))
+        fun line(a: String, b: String) = c.addView(ui.row(ui.tv(a, 15f).apply { layoutParams = lp(ui.dp(118), WRAP) },
+            ui.tv(b, 13f, ui.t.dim).apply { maxLines = 4; layoutParams = lp(0, WRAP, 1f) }), lp(MATCH, WRAP, b = ui.dp(12)))
+        head("el dial")
+        line("desliza", "sintoniza una letra"); line("sube", "elige una app sin levantar el dedo"); line("suelta", "se abre"); line("toca", "abre el cajón en esa letra")
+        head("gestos en el inicio")
+        line("arriba", "consola y teclado"); line("abajo", "notificaciones"); line("izquierda", "panel de widgets")
+        line("doble toque", App.store.doubleTap); line("mantener", "ajustes; sobre una app, su menú; sobre el reloj, inmersión"); line("pingüino", "tócalo, a veces dice algo útil")
+        head("consola")
+        line("15*4+2", "calcula; Intro copia el resultado")
+        for (k in console.commands) line(k.prefix + if (k.needsArg) " …" else "", k.help)
+    }
+
+    // ── ajustes ──
+    override fun openSettings() {
+        drawer.stay = true; drawer.hideKeys()
+        sheets.page("Ajustes") { c, redraw -> settings(c, redraw) }
+    }
+
+    private fun settings(c: LinearLayout, redraw: () -> Unit) {
+        fun head(s: String) = c.addView(ui.label(s, ui.t.accent), lp(MATCH, WRAP, t = ui.dp(20), b = ui.dp(4)))
+        fun line(name: String, value: String, hot: Boolean = false, click: () -> Unit) = c.addView(ui.row(
+            ui.tv(name, 17f).apply { layoutParams = lp(0, WRAP, 1f) },
+            ui.tv(value, 13f, if (hot) ui.t.accent else ui.t.dim, ui.pixel)).apply { minimumHeight = ui.dp(48); setOnClickListener { ui.tick(it); click() } }, lp(MATCH, WRAP))
+        /** Interruptor de bloques: la opción activa va en tinta invertida. */
+        fun pick(name: String, now: String, opts: List<String>, look: Boolean = false, set: (String) -> Unit) = c.addView(ui.row(
+            ui.tv(name, 16f).apply { layoutParams = lp(0, WRAP, 1f) }).apply {
+            minimumHeight = ui.dp(48)
+            for (o in opts) addView(ui.tv(o, 12f, if (o == now) ui.t.bg else ui.t.dim, ui.pixel).apply {
+                setBackgroundColor(if (o == now) ui.t.ink else ui.t.panel); setPadding(ui.dp(9), ui.dp(10), ui.dp(9), ui.dp(10))
+                contentDescription = "$name: $o"; isSelected = o == now
+                setOnClickListener { ui.tick(it); set(o); if (look) rebuild { openSettings() } else redraw() }
+            })
+        }, lp(MATCH, WRAP))
+        fun themes(name: String, now: String, set: (String) -> Unit) {
+            c.addView(ui.tv(name, 17f), lp(MATCH, WRAP, t = ui.dp(12), b = ui.dp(10)))
+            c.addView(ui.row().apply {
+                for (t in Theme.all) addView(ui.col(View(this@HomeActivity).apply { setBackgroundColor(t.ink) }, View(this@HomeActivity).apply { setBackgroundColor(t.accent) }).apply {
+                    background = ui.box(t.bg, 8f, if (t.id == now) ui.t.accent else ui.t.dim).apply { setStroke(ui.dp(if (t.id == now) 3 else 1), if (t.id == now) ui.t.accent else ui.t.faint) }
+                    gravity = android.view.Gravity.CENTER
+                    getChildAt(0).layoutParams = lp(ui.dp(16), ui.dp(4)); getChildAt(1).layoutParams = lp(ui.dp(16), ui.dp(4), t = ui.dp(4))
+                    contentDescription = "$name: ${t.id}"
+                    setOnClickListener { set(t.id); rebuild { openSettings() } }
+                }, lp(0, ui.dp(48), 1f, l = ui.dp(3), r = ui.dp(3)))
+            }, lp(MATCH, WRAP))
+            c.addView(ui.label(now), lp(MATCH, WRAP, t = ui.dp(8), l = ui.dp(3)))
+        }
+        val s = App.store
+        val isHome = getSystemService(RoleManager::class.java).isRoleHeld(RoleManager.ROLE_HOME)
+        val hasNotif = Settings.Secure.getString(contentResolver, "enabled_notification_listeners").orEmpty().contains(ComponentName(this, NotifService::class.java).flattenToString())
+
+        head("conexiones")
+        line("launcher predeterminado", if (isHome) "activo" else "activar", !isHome) {
+            if (isHome) startActivity(Intent(Settings.ACTION_HOME_SETTINGS))
+            else startActivityForResult(getSystemService(RoleManager::class.java).createRequestRoleIntent(RoleManager.ROLE_HOME), REQ_HOME)
+        }
+        line("contadores y música", if (hasNotif) "activo" else "activar", !hasNotif) {
+            startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS).putExtra(Settings.EXTRA_NOTIFICATION_LISTENER_COMPONENT_NAME, NotifService.component(this).flattenToString()))
+        }
+        line("eventos del calendario", if (signals.canReadCalendar()) "activo" else "activar", !signals.canReadCalendar()) {
+            if (signals.canReadCalendar()) App.repo.openInfo(Entry("", "", packageName, android.os.Process.myUserHandle()))
+            else requestPermissions(arrayOf(Manifest.permission.READ_CALENDAR), REQ_CAL)
+        }
+        head("aspecto")
+        themes("tema de día", s.themeDay) { s.themeDay = it }
+        themes("tema de noche", s.themeNight) { s.themeNight = it }
+        pick("letra", s.font, listOf("pixel", "mono"), true) { s.font = it }
+        pick("tamaño", s.size, listOf("S", "M", "L"), true) { s.size = it }
+        pick("iconos", s.icons, listOf("no", "1bit", "color"), true) { s.icons = it }
+        pick("pingüino", s.penguin, listOf("sí", "no")) { s.penguin = it; home.strip.invalidate() }
+        head("comportamiento")
+        pick("doble toque", s.doubleTap, listOf("no", "luz", "foco", "claude")) { s.doubleTap = it }
+        pick("vibración", s.haptics, listOf("sí", "no")) { s.haptics = it }
+        pick("autoabrir si hay uno", s.autoLaunch, listOf("sí", "no")) { s.autoLaunch = it }
+        head("respaldo")
+        line("exportar", "json") { runCatching { startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("application/json").putExtra(Intent.EXTRA_TITLE, "pinguino.json"), REQ_EXPORT) } }
+        line("importar", "json") { runCatching { startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), REQ_IMPORT) } }
+        head("pingüino launcher")
+        line("ayuda y comandos", "→") { showHelp() }
+        c.addView(ui.tv(Wisdom.creedOfDay(), 13f, ui.t.dim).apply { maxLines = 3 }, lp(MATCH, WRAP, t = ui.dp(10)))
+        c.addView(ui.label("v${BuildConfig.VERSION_NAME}"), lp(MATCH, WRAP, t = ui.dp(8)))
+    }
+
+    override fun onRequestPermissionsResult(r: Int, p: Array<String>, g: IntArray) { refresh(); if (sheets.back()) openSettings() }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(req: Int, res: Int, data: Intent?) {
+        super.onActivityResult(req, res, data)
+        widgets.onResult(req, res)
+        if (req == REQ_HOME) { App.repo.reload(); if (sheets.back()) openSettings() }
+        val uri = data?.data?.takeIf { res == RESULT_OK } ?: return
+        runCatching {
+            if (req == REQ_EXPORT) { contentResolver.openOutputStream(uri, "wt")!!.use { it.write(App.store.export().toByteArray()) }; App.repo.toast("Respaldo guardado") }
+            if (req == REQ_IMPORT) {
+                App.store.import(contentResolver.openInputStream(uri)!!.use { it.readBytes().decodeToString() })
+                App.repo.reload(); rebuild(); App.repo.toast("Respaldo restaurado")
+            }
+        }.onFailure { App.repo.toast("No se pudo: ${it.message}") }
+    }
+
+    private companion object {
+        const val DIAL_GAP = 4
+        const val MAX_FAVS = 8
+        const val REQ_HOME = 1; const val REQ_CAL = 2; const val REQ_EXPORT = 3; const val REQ_IMPORT = 4
+    }
+}

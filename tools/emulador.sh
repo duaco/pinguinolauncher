@@ -1,0 +1,56 @@
+#!/usr/bin/env bash
+# Recorre el launcher en un Android real (emulador o teléfono conectado) y falla si se cierra.
+set -u
+PKG=com.duaco.pinguino; OUT=emu; mkdir -p $OUT; FAIL=0
+sh_() { adb shell "$@"; }
+shot() { sleep "${2:-1}"; adb exec-out screencap -p > "$OUT/$1.png"; }
+ok() { echo "ok    $1"; }; bad() { echo "FALLO $1"; FAIL=1; }
+dump() { sh_ uiautomator dump /sdcard/u.xml >/dev/null 2>&1; adb exec-out cat /sdcard/u.xml; }
+tap() { # toca el primer nodo cuyo texto o descripción coincide
+  local c; c=$(dump | python3 -c '
+import re,sys
+for n in re.findall(r"<node [^>]*>", sys.stdin.read()):
+    t=re.search(r" text=\"([^\"]*)\"",n)[1]; d=re.search(r"content-desc=\"([^\"]*)\"",n)[1]
+    if re.search(sys.argv[1], t+"\n"+d, re.I):
+        a,b,c,e=map(int,re.search(r"bounds=\"\[(\d+),(\d+)\]\[(\d+),(\d+)\]",n).groups()); print((a+c)//2,(b+e)//2); break' "$1")
+  if [ -n "$c" ]; then sh_ input tap $c; sleep 1; else bad "no encuentro '$1'"; fi; }
+
+# 1080×2340 a 480 dpi = Galaxy S23
+sh_ wm size 1080x2340; sh_ wm density 480; sleep 3
+adb install -r pinguino.apk; adb logcat -c
+sh_ cmd package set-home-activity $PKG/.HomeActivity
+sh_ cmd notification allow_listener $PKG/$PKG.NotifService
+sh_ pm grant $PKG android.permission.READ_CALENDAR
+sh_ appwidget grantbind --package $PKG --user 0
+sh_ input keyevent KEYCODE_HOME; sleep 3
+sh_ cmd notification post -t Prueba tag "hola" >/dev/null
+shot 1-inicio
+sh_ dumpsys activity activities | grep -m1 -E 'topResumedActivity|mResumedActivity' | grep -q $PKG && ok "es el inicio" || bad "no es el inicio"
+
+# el dial, en un solo gesto: bajar → sintonizar → subir → soltar
+B=$(dump | grep -o 'content-desc="Dial de apps[^>]*' | grep -o 'bounds="[^"]*"' | grep -oE '[0-9]+' | tr '\n' ' '); set -- $B; echo "dial: $B"
+Y=$(( ($2 + $4) / 2 )); X=$(( $1 + ($3 - $1) * 25 / 100 ))
+sh_ "input motionevent DOWN 540 $Y; input motionevent MOVE 480 $Y; input motionevent MOVE $X $Y; input motionevent MOVE $X $(( $2 - 100 )); input motionevent MOVE $((X+60)) $(( $2 - 140 ))"
+shot 2-dial 0
+sh_ input motionevent UP $((X+60)) $(( $2 - 140 )); sleep 4; shot 3-abierta
+sh_ dumpsys activity activities | grep -m1 -E 'topResumedActivity|mResumedActivity' | tee /dev/stderr | grep -qv $PKG && ok "el dial abrió una app" || bad "el dial no abrió nada"
+
+sh_ input keyevent KEYCODE_HOME; sleep 2
+sh_ input swipe 540 1700 540 900 150; shot 4-consola 2
+sh_ input text "se"; shot 5-busqueda 2
+sh_ input keyevent KEYCODE_BACK; sh_ input keyevent KEYCODE_HOME; sleep 1
+sh_ input swipe 900 1200 150 1200 150; shot 6-panel
+tap '^\+ agregar'; shot 7-agregar 0; tap 'widget de una app'; shot 8-apps 0
+tap '^(clock|reloj)$'; shot 9-widgets 0; tap '^[0-9]+×[0-9]+$'; shot 10-panel-con-widget 3
+sh_ dumpsys appwidget | grep -A4 "hostId.*$PKG" | head -5
+N=$(sh_ dumpsys appwidget | sed -n '/^Widgets:/,/^Hosts:/p' | grep -c "$PKG"); [ "$N" -gt 0 ] && ok "widget de Android alojado" || bad "no quedó ningún widget"
+sh_ input keyevent KEYCODE_HOME; sleep 1; sh_ input swipe 540 1000 540 1700 150; shot 11-notificaciones 2; sh_ cmd statusbar collapse; sleep 1
+sh_ cmd uimode night yes; shot 12-noche 3
+# 1440×3088 a 600 dpi = Galaxy S23 Ultra
+sh_ wm size 1440x3088; sh_ wm density 600; sleep 4; sh_ input keyevent KEYCODE_HOME; shot 13-ultra 3
+
+sh_ am force-stop $PKG; sh_ am start -W -n $PKG/.HomeActivity | grep -E 'TotalTime|LaunchState'
+sh_ dumpsys meminfo $PKG | grep -E 'TOTAL PSS|TOTAL:' | head -1
+adb logcat -d -b crash > $OUT/crash.txt; adb logcat -d | grep -E "AndroidRuntime|$PKG" | tail -200 > $OUT/log.txt
+grep -q "$PKG" $OUT/crash.txt && { bad "se cerró"; head -40 $OUT/crash.txt; } || ok "sin cierres"
+exit $FAIL

@@ -1,0 +1,106 @@
+package com.duaco.pinguino
+
+import android.content.Context
+import org.json.JSONArray
+import org.json.JSONObject
+import java.time.LocalDate
+
+/** Todo el estado del launcher. Se exporta/importa como un solo JSON (para pasarlo al próximo teléfono). */
+class Store(ctx: Context) {
+    private val p = ctx.getSharedPreferences("pinguino", Context.MODE_PRIVATE)
+
+    private fun str(k: String, d: String) = p.getString(k, d) ?: d
+    private fun put(k: String, v: String) = p.edit().putString(k, v).apply()
+
+    var themeDay get() = str("themeDay", "papel"); set(v) = put("themeDay", v)
+    var themeNight get() = str("themeNight", "emperador"); set(v) = put("themeNight", v)
+    var font get() = str("font", "pixel"); set(v) = put("font", v)
+    var size get() = str("size", "M"); set(v) = put("size", v)
+    var icons get() = str("icons", "1bit"); set(v) = put("icons", v)
+    var doubleTap get() = str("doubleTap", "luz"); set(v) = put("doubleTap", v)
+    var penguin get() = str("penguin", "sí"); set(v) = put("penguin", v)
+    var haptics get() = str("haptics", "sí"); set(v) = put("haptics", v)
+    var autoLaunch get() = str("autoLaunch", "no"); set(v) = put("autoLaunch", v)
+    var habit get() = str("habit", "moverme"); set(v) = put("habit", v)
+    var focusUntil get() = str("focusUntil", "0").toLong(); set(v) = put("focusUntil", v.toString())
+
+    /** null = primera vez */
+    var favs: List<String>?
+        get() = p.getString("favs", null)?.let { JSONArray(it).strings() }
+        set(v) = put("favs", JSONArray(v ?: emptyList<String>()).toString())
+    var hidden: Set<String>
+        get() = JSONArray(str("hidden", "[]")).strings().toSet()
+        set(v) = put("hidden", JSONArray(v.toList()).toString())
+
+    private var namesCache: JSONObject? = null
+    private fun names() = namesCache ?: JSONObject(str("names", "{}")).also { namesCache = it }
+    fun customName(key: String): String? = names().optString(key).ifEmpty { null }
+    fun rename(key: String, name: String?) {
+        names().run { if (name.isNullOrBlank()) remove(key) else put(key, name.trim()) }
+        put("names", names().toString())
+    }
+
+    // ── uso: solo cuenta lo que abre el launcher y nunca sale del teléfono ──
+    private var useCache: JSONObject? = null
+    private fun uses() = useCache ?: JSONObject(str("use", "{}")).also { useCache = it }
+    fun use(key: String): Double = uses().optDouble(key, 0.0)
+    fun recordLaunch(key: String, hour: Int) {
+        val u = uses()
+        // decaimiento suave: lo que dejas de usar va cediendo su lugar
+        for (k in u.keys().asSequence().toList()) (u.getDouble(k) * .995).let { if (it < .05) u.remove(k) else u.put(k, it) }
+        u.put(key, u.optDouble(key, 0.0) + 1)
+        put("use", u.toString())
+        val log = today()
+        val h = log.getJSONArray("h"); h.put(hour, h.getInt(hour) + 1)
+        val a = log.getJSONObject("a"); a.put(key, a.optInt(key) + 1)
+        put("log", log.toString())
+    }
+    private fun today(): JSONObject {
+        val day = LocalDate.now().toEpochDay()
+        return JSONObject(str("log", "{}")).takeIf { it.optLong("d") == day }
+            ?: JSONObject().put("d", day).put("h", JSONArray(IntArray(24))).put("a", JSONObject())
+    }
+    fun launchesByHour(): IntArray = today().getJSONArray("h").let { a -> IntArray(24) { a.getInt(it) } }
+    fun topToday(): List<Pair<String, Int>> = today().getJSONObject("a").let { a ->
+        a.keys().asSequence().map { it to a.getInt(it) }.sortedByDescending { it.second }.toList()
+    }
+
+    // ── memo y racha ──
+    class Note(val text: String, val done: Boolean)
+    var notes: List<Note>
+        get() = JSONArray(str("notes", "[]")).let { a -> List(a.length()) { i -> a.getJSONObject(i).let { Note(it.getString("t"), it.optBoolean("x")) } } }
+        set(v) = put("notes", JSONArray(v.map { JSONObject().put("t", it.text).put("x", it.done) }).toString())
+    fun addNote(t: String) { notes = listOf(Note(t, false)) + notes }
+    var habitDays: Set<Long>
+        get() = JSONArray(str("habitDays", "[]")).let { a -> List(a.length()) { a.getLong(it) } }.toSet()
+        set(v) = put("habitDays", JSONArray(v.toList()).toString())
+
+    // ── panel ──
+    /** type "m": módulo propio (id = nombre). type "w": widget de Android (id = appWidgetId). */
+    data class Item(val type: String, val id: String, val height: Int = 0, val half: Boolean = false)
+    var panel: List<Item>
+        get() = JSONArray(str("panel", DEFAULT_PANEL)).let { a ->
+            List(a.length()) { i -> a.getJSONObject(i).let { Item(it.getString("t"), it.getString("id"), it.optInt("h"), it.optBoolean("half")) } }
+        }
+        set(v) = put("panel", JSONArray(v.map { JSONObject().put("t", it.type).put("id", it.id).put("h", it.height).put("half", it.half) }).toString())
+
+    fun export(): String = JSONObject().put("pinguino", 1).put("data", JSONObject(p.all.filterKeys { it in PORTABLE })).toString(2)
+    fun import(json: String) {
+        val root = JSONObject(json)
+        require(root.optInt("pinguino") == 1) { "No es un respaldo de Pingüino" }
+        val d = root.getJSONObject("data")
+        val e = p.edit()
+        for (k in PORTABLE) if (d.has(k)) e.putString(k, d.getString(k))
+        e.commit()
+        namesCache = null; useCache = null
+        panel = panel.filter { it.type == "m" } // los widgets de Android no se pueden mover entre teléfonos
+    }
+
+    private companion object {
+        const val DEFAULT_PANEL = """[{"t":"m","id":"calendario"},{"t":"m","id":"nido"},{"t":"m","id":"luna","half":true},{"t":"m","id":"sistema","half":true},{"t":"m","id":"memo"},{"t":"m","id":"bitacora"},{"t":"m","id":"colonia"}]"""
+        val PORTABLE = setOf("themeDay", "themeNight", "font", "size", "icons", "doubleTap", "penguin", "haptics", "autoLaunch",
+            "habit", "favs", "hidden", "names", "use", "notes", "habitDays", "panel")
+    }
+}
+
+fun JSONArray.strings() = List(length()) { getString(it) }

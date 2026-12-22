@@ -1,0 +1,77 @@
+package com.duaco.pinguino
+
+import android.animation.ValueAnimator
+import android.annotation.SuppressLint
+import android.view.GestureDetector
+import android.view.MotionEvent
+import android.view.VelocityTracker
+import android.view.View
+import android.view.ViewConfiguration
+import android.view.animation.DecelerateInterpolator
+import android.widget.FrameLayout
+import kotlin.math.abs
+
+/** Dos páginas (inicio y panel) y los gestos sobre el vacío. */
+@SuppressLint("ViewConstructor")
+class Pager(ui: Ui, private val cb: Callback) : FrameLayout(ui.ctx) {
+    interface Callback { fun up(); fun down(); fun hold(); fun doubleTap(); fun page(i: Int) }
+
+    var page = 0; private set
+    private var pos = 0f
+    private var x0 = 0f; private var y0 = 0f; private var from = 0f; private var mode = 0 // 0 quieto, 1 horizontal, 2 vertical
+    private val slop = ViewConfiguration.get(context).scaledTouchSlop
+    private var vt: VelocityTracker? = null
+    private var anim: ValueAnimator? = null
+    private val taps = GestureDetector(context, object : GestureDetector.SimpleOnGestureListener() {
+        override fun onDown(e: MotionEvent) = true
+        override fun onLongPress(e: MotionEvent) { if (mode == 0 && page == 0) cb.hold() }
+        override fun onDoubleTap(e: MotionEvent): Boolean { if (page == 0) cb.doubleTap(); return true }
+    })
+
+    private fun place(p: Float) {
+        pos = p
+        for (i in 0 until childCount) getChildAt(i).run { translationX = (i - p) * this@Pager.width; visibility = if (abs(i - p) < 1f) VISIBLE else INVISIBLE }
+    }
+    override fun onLayout(c: Boolean, l: Int, t: Int, r: Int, b: Int) { super.onLayout(c, l, t, r, b); if (anim?.isRunning != true && mode != 1) place(page.toFloat()) }
+
+    fun go(i: Int, animate: Boolean = true) {
+        page = i.coerceIn(0, childCount - 1); anim?.cancel(); cb.page(page)
+        if (!animate || width == 0) return place(page.toFloat())
+        anim = ValueAnimator.ofFloat(pos, page.toFloat()).setDuration(230).apply {
+            interpolator = DecelerateInterpolator(1.8f); addUpdateListener { place(it.animatedValue as Float) }; start()
+        }
+    }
+
+    override fun onInterceptTouchEvent(e: MotionEvent): Boolean {
+        when (e.actionMasked) {
+            MotionEvent.ACTION_DOWN -> { val moving = anim?.isRunning == true; begin(e); if (moving) mode = 1 } // atrapa la página en el aire
+            MotionEvent.ACTION_MOVE -> { vt?.addMovement(e); decide(e) }
+        }
+        return mode != 0
+    }
+    private fun begin(e: MotionEvent) { x0 = e.x; y0 = e.y; from = pos; mode = 0; anim?.cancel(); vt?.recycle(); vt = VelocityTracker.obtain().also { it.addMovement(e) } }
+    private fun decide(e: MotionEvent) {
+        if (mode != 0) return
+        val dx = abs(e.x - x0); val dy = abs(e.y - y0)
+        if (dx > slop && dx > dy * 1.2f) { mode = 1; from = pos; x0 = e.x } else if (page == 0 && dy > slop * 1.5f) mode = 2
+    }
+
+    @SuppressLint("ClickableViewAccessibility")
+    override fun onTouchEvent(e: MotionEvent): Boolean {
+        taps.onTouchEvent(e)
+        if (e.actionMasked != MotionEvent.ACTION_DOWN) vt?.addMovement(e)
+        when (e.actionMasked) {
+            MotionEvent.ACTION_DOWN -> if (mode == 0) begin(e)
+            MotionEvent.ACTION_MOVE -> { decide(e); if (mode == 1) place((from - (e.x - x0) / width).coerceIn(-.04f, childCount - .96f)) }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                vt?.computeCurrentVelocity(1000); val v = vt?.xVelocity ?: 0f; vt?.recycle(); vt = null
+                val fling = 500 * resources.displayMetrics.density
+                if (mode == 2 && e.actionMasked == MotionEvent.ACTION_UP) { val dy = e.y - y0; if (dy < -slop * 4) cb.up() else if (dy > slop * 4) cb.down() }
+                if (mode == 1) go(if (v < -fling) page + 1 else if (v > fling) page - 1 else Math.round(pos))
+                else if (pos != page.toFloat()) go(page)
+                mode = 0
+            }
+        }
+        return true
+    }
+}
