@@ -47,8 +47,12 @@ sh_ input swipe 540 1700 540 900 150; shot 4-consola 2
 sh_ input text "se"; shot 5-busqueda 2
 sh_ input keyevent KEYCODE_HOME; sleep 2
 sh_ input swipe 900 1200 150 1200 150; shot 6-panel
-tap '^\+ agregar'; shot 7-agregar 0; tap 'widget de una app'; shot 8-apps 0
-tap '^(clock|reloj)$'; shot 9-widgets 0; tap '^[0-9]+×[0-9]+$'; shot 10-panel-con-widget 3
+tap '^\+ agregar'; shot 7-agregar 0; tap '^widget$'; shot 8-apps 0
+tap '^google$'; shot 9-widgets 0; tap '^[0-9]+×[0-9]+$'; shot 10-panel-con-widget 4
+# uno con pantalla de configuración: debe abrirse (Android 14+ la bloquea si no se autoriza)
+tap '^\+ agregar'; tap '^widget$'; tap '^clock$'; tap '^digital$'; shot 10b-configuracion 4
+adb logcat -d | grep -q 'Background activity launch blocked.*callingPackage: android;' && bad "el sistema bloqueó la configuración" || ok "configuración de widget permitida"
+sh_ input keyevent KEYCODE_BACK; sleep 1
 sh_ dumpsys appwidget | grep -A4 "hostId.*$PKG" | head -5
 N=$(sh_ dumpsys appwidget | sed -n '/^Widgets:/,/^Hosts:/p' | grep -c "$PKG"); [ "$N" -gt 0 ] && ok "widget de Android alojado" || bad "no quedó ningún widget"
 sh_ input keyevent KEYCODE_HOME; sleep 1; sh_ input swipe 540 1000 540 1700 150; shot 11-notificaciones 2; sh_ cmd statusbar collapse; sleep 1

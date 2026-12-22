@@ -92,7 +92,7 @@ class HomeActivity : Activity(), Shell, Desk {
             override fun open(e: Entry, v: View) { App.repo.launch(e, v); drawer.postDelayed({ closeDrawer(false) }, 250) }
             override fun menu(e: Entry) = appMenu(e, false)
             override fun close() = closeDrawer(true)
-            override fun section(s: Char) = dial.point(s)
+            override fun section(s: Char) { if (drawer.visibility == View.VISIBLE) dial.point(s) }
         }).apply { visibility = View.GONE }
         tune = TuneView(ui).apply { visibility = View.INVISIBLE }
         dial = DialView(ui, object : DialView.Callback {
@@ -220,7 +220,7 @@ class HomeActivity : Activity(), Shell, Desk {
         listOf(10 to "un chapuzón", 25 to "un pomodoro", Wisdom.DIVE to "récord del emperador", 50 to "más allá del récord").map { (m, h) -> Sheets.Item("$m min", h) { startFocus(m) } })
 
     private fun addMenu() = sheets.menu("agregar al panel", buildList {
-        add(Sheets.Item("widget de una app", "claude y todas", hot = true) { pickWidget() })
+        add(Sheets.Item("widget", "de claude o tus apps", hot = true) { pickWidget() })
         for (m in Modules.all) add(Sheets.Item(m.id, m.about) { App.store.panel = listOf(Store.Item("m", m.id)) + App.store.panel; loadPanel() })
     })
 

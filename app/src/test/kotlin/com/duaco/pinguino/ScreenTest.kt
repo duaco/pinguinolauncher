@@ -145,6 +145,35 @@ class ScreenTest {
         assertEquals(0, a.pager.page)
     }
 
+    private fun texts(v: View): List<android.widget.TextView> = when (v) {
+        is android.widget.TextView -> listOf(v)
+        is android.view.ViewGroup -> (0 until v.childCount).flatMap { texts(v.getChildAt(it)) }
+        else -> emptyList()
+    }
+    /** Toca un texto como lo haría un dedo: sube hasta el primer padre que recibe clics. */
+    private fun tap(s: String, long: Boolean = false, root: View = a.sheets) {
+        var v: View = texts(root).last { it.text.toString() == s }
+        while (!v.hasOnClickListeners()) v = v.parent as View
+        if (long) v.performLongClick() else v.performClick()
+        settle()
+    }
+
+    @Test fun losMenusHacenLoSuyoYSeCierran() {
+        start()
+        tap("Cámara", long = true, root = a.home); shot("s23-menu"); assertEquals(1, a.sheets.childCount)
+        tap("subir"); assertEquals(0, a.sheets.childCount)
+        assertEquals("Cámara", App.repo.favs()[0].label)
+        tap("Gmail", long = true, root = a.home); tap("quitar del inicio"); assertEquals(5, App.repo.favs().size)
+        tap("Claude", long = true, root = a.home); tap("renombrar"); assertEquals(1, a.sheets.childCount)
+        texts(a.sheets).first { it is android.widget.EditText }.text = "IA"; tap("guardar")
+        assertEquals(0, a.sheets.childCount); assertTrue(App.repo.favs().any { it.label == "IA" })
+        val n = App.store.panel.size
+        tap("+ agregar", root = a.panel); shot("s23-agregar"); tap("credo")
+        assertEquals(0, a.sheets.childCount); assertEquals(n + 1, App.store.panel.size); assertEquals("credo", App.store.panel[0].id)
+        a.openSettings(); tap("mono"); assertEquals("mono", App.store.font); assertEquals(1, a.sheets.childCount)
+        tap("CERRAR ×"); assertEquals(0, a.sheets.childCount); shot("s23-mono")
+    }
+
     @Test fun temasSeDibujan() {
         for (t in Theme.all) { App.store.themeDay = t.id; start(); shot("tema-${t.id}"); c.pause().stop().destroy() }
     }

@@ -44,7 +44,7 @@ class Sheets(private val ui: Ui) : FrameLayout(ui.ctx) {
             ui.tv(it.hint, 11f, Ui.mix(ui.t.ink, ui.t.bg, .6f), ui.pixel).apply { maxWidth = ui.dp(170) },
         ).apply {
             setPadding(ui.dp(24), 0, ui.dp(24), 0); minimumHeight = ui.dp(48)
-            setOnClickListener { _ -> removeView(sheet); it.run() }
+            setOnClickListener { _ -> this@Sheets.removeView(sheet); it.run() } // ojo: aquí "this" es la fila
         }, lp(MATCH, WRAP))
         sheet = bottom(ScrollView(context).apply { isVerticalScrollBarEnabled = false; addView(col) })
     }

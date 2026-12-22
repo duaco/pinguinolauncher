@@ -60,12 +60,12 @@ object Modules {
     class Def(val id: String, val about: String, val make: (Ui, Desk) -> Module)
     val all = listOf(
         Def("calendario", "el mes en curso", ::MonthModule),
-        Def("nido", "un guijarro por cada día cumplido", ::NestModule),
+        Def("nido", "un guijarro al día", ::NestModule),
         Def("luna", "fase de esta noche", ::MoonModule),
         Def("sistema", "batería, memoria y disco", ::SystemModule),
-        Def("memo", "notas rápidas, también con + en la consola", ::MemoModule),
-        Def("bitacora", "tus aperturas de hoy, hora por hora", ::LogModule),
-        Def("colonia", "autómata de Conway; toca para dar calor", ::ColonyModule),
+        Def("memo", "notas rápidas", ::MemoModule),
+        Def("bitacora", "tus aperturas de hoy", ::LogModule),
+        Def("colonia", "autómata de Conway", ::ColonyModule),
         Def("credo", "la filosofía del día", ::CreedModule),
     )
     fun of(id: String) = all.firstOrNull { it.id == id }
@@ -153,7 +153,7 @@ class SystemModule(ui: Ui, d: Desk) : Module(ui, d, 158) {
         val fs = StatFs(Environment.getDataDirectory().path)
         c.txt("$b", pad, ui.dp(44f), 32f); val tw = ink.measureText("$b")
         c.txt("%" + if (desk.signals.charging) " +" else "", pad + tw + ui.dp(4f), ui.dp(44f), 16f, if (desk.signals.charging) accent else dim)
-        c.txt("%.0f°C".format(temp / 10f), w - pad, ui.dp(44f), 11f, dim, Paint.Align.RIGHT)
+        if (!desk.signals.charging || w > ui.dp(220f)) c.txt("%.0f°C".format(temp / 10f), w - pad, ui.dp(44f), 11f, dim, Paint.Align.RIGHT)
         val cols = 10; val step = (w - pad * 2) / cols; val r = minOf(step * .28f, ui.dp(3.6f))
         for (i in 0 until cols * 3) {
             val on = (i % cols * 3 + i / cols) < b * cols * 3 / 100

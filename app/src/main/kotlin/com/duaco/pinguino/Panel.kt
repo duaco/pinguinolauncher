@@ -2,10 +2,12 @@ package com.duaco.pinguino
 
 import android.annotation.SuppressLint
 import android.app.Activity
+import android.app.ActivityOptions
 import android.appwidget.AppWidgetHostView
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProviderInfo
 import android.content.Intent
+import android.os.Build
 import android.os.Bundle
 import android.util.SizeF
 import android.view.MotionEvent
@@ -120,8 +122,12 @@ class WidgetFlow(private val act: Activity) {
         val info = mgr.getAppWidgetInfo(id)
         val optional = info != null && info.widgetFeatures and AppWidgetProviderInfo.WIDGET_FEATURE_CONFIGURATION_OPTIONAL != 0
         if (!configure || info?.configure == null || optional) return finish(true)
-        try { App.host.startAppWidgetConfigureActivityForResult(act, id, 0, CONF, null) } catch (e: Exception) { finish(true) }
+        try { App.host.startAppWidgetConfigureActivityForResult(act, id, 0, CONF, visibleStart()) } catch (e: Exception) { finish(true) }
     }
+
+    /** Desde Android 14 hay que autorizar que el sistema abra la configuración en nuestro nombre; sin esto se cancela en silencio. */
+    private fun visibleStart(): Bundle? = if (Build.VERSION.SDK_INT < 34) null else ActivityOptions.makeBasic()
+        .setPendingIntentBackgroundActivityStartMode(ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED).toBundle()
 
     private fun finish(ok: Boolean) {
         if (id < 0) return
