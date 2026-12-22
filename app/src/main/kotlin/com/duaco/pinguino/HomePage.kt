@@ -3,6 +3,10 @@ package com.duaco.pinguino
 import android.animation.ValueAnimator
 import android.annotation.SuppressLint
 import android.content.Intent
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Path
+import android.os.SystemClock
 import android.provider.AlarmClock
 import android.text.format.DateFormat
 import android.view.Gravity
@@ -18,6 +22,7 @@ import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.exp
+import kotlin.math.sin
 
 /** Pantalla principal: hora, día, música y tus apps como texto. */
 @SuppressLint("ViewConstructor")
@@ -37,7 +42,6 @@ class HomePage(private val ui: Ui, private val sig: Signals, private val cb: Cal
     val strip = DayStrip(ui)
     private val music = ui.tv("", 14f)
     private val favs = Favs()
-    private val prompt = ui.tv(PROMPT, 14f, ui.t.dim); private val cursor = View(context)
     private var pulled = 0f; private var grab = 0f; private var notch = 0
     private var spring: ValueAnimator? = null
     private var speech: String? = null; private var says = 0
@@ -61,8 +65,8 @@ class HomePage(private val ui: Ui, private val sig: Signals, private val cb: Cal
         music.setPadding(0, ui.dp(12), 0, ui.dp(4)); music.visibility = GONE
         addView(music, lp(MATCH, WRAP))
         addView(favs, lp(MATCH, 0, 1f, t = ui.dp(6), b = ui.dp(8)))
-        cursor.background = ui.box(ui.t.accent, 0f); cursor.pivotX = 0f; favs.clipChildren = false
-        addView(ui.row(ui.tv("❯", 15f, ui.t.accent, ui.pixel), prompt.apply { setPadding(ui.dp(10), 0, ui.dp(4), 0) }).apply {
+        val cursor = View(context).apply { background = ui.box(ui.t.accent, 0f) }; favs.clipChildren = false
+        addView(ui.row(ui.tv("❯", 15f, ui.t.accent, ui.pixel), ui.tv("buscar, calcular, preguntar", 14f, ui.t.dim).apply { setPadding(ui.dp(10), 0, ui.dp(4), 0) }).apply {
             addView(cursor, lp(ui.dp(8), ui.dp(16)))
             contentDescription = "Buscar o preguntar"
             setOnClickListener { cb.prompt() }; setOnLongClickListener { ui.tick(this, true); cb.askClaude(); true }
@@ -133,29 +137,54 @@ class HomePage(private val ui: Ui, private val sig: Signals, private val cb: Cal
     }
 
     // ── lámina elástica: fija arriba y abajo, agarrada donde pusiste el dedo ──
-    fun pull(dy: Float, y0: Float) {
+    fun pull(dy: Float, tension: Float, x: Float, y0: Float) {
         spring?.cancel()
-        grab = y0.coerceIn(height * .3f, height * .72f)
-        val max = ui.dp(170f)
+        grab = y0.coerceIn(height * .42f, height * .72f); fingerX = x; tense = tension
+        val max = minOf(ui.dp(230f), grab * .6f) // con este tope nada se voltea
         stretch(Math.signum(dy) * max * (1 - exp(-abs(dy) / max))) // cada vez cuesta más
-        val p = (-dy / ui.dp(Pager.UP)).coerceIn(0f, 1f)
-        // el cursor es el medidor de tensión: cuando llena la línea, truena
-        cursor.scaleX = 1 + p * ((cursor.parent as View).width - cursor.left - cursor.width) / cursor.width.coerceAtLeast(1)
-        val s = if (p < .12f) PROMPT else if (p < .7f) "jala" else "un poco más"
-        if (prompt.text != s) prompt.text = s
-        val n = (p * 7).toInt(); if (n != notch) { if (n > notch) ui.tick(this); notch = n }
+        val n = (tension * 10).toInt(); if (n != notch) { if (n > notch) ui.tick(this); notch = n }
     }
 
     /** Suelta la lámina: vibra hasta quedarse quieta, o vuelve de golpe si ya no se ve. */
     fun relax(bounce: Boolean) {
-        spring?.cancel(); notch = 0; prompt.text = PROMPT; cursor.scaleX = 1f
-        val from = pulled
-        if (!bounce || from == 0f) return stretch(0f)
-        spring = ValueAnimator.ofFloat(0f, 1f).setDuration(560).apply {
+        spring?.cancel(); notch = 0
+        val from = pulled; val was = tense
+        if (!bounce || from == 0f) { tense = 0f; return stretch(0f) }
+        spring = ValueAnimator.ofFloat(0f, 1f).setDuration(640).apply {
             interpolator = null
-            addUpdateListener { val t = it.animatedValue as Float; stretch(if (t >= 1f) 0f else from * exp(-5.5f * t) * cos(t * 5 * PI.toFloat())) }
+            addUpdateListener { val t = it.animatedValue as Float; tense = was * (1 - t); stretch(if (t >= 1f) 0f else from * exp(-5.5f * t) * cos(t * 5 * PI.toFloat())) }
             start()
         }
+    }
+
+    // ── la tensión se ve: líneas de osciloscopio detrás del texto, que se curvan hacia el dedo ──
+    private var tense = 0f; private var fingerX = 0f
+    private val wire = ui.paint(ui.t.faint).apply { style = Paint.Style.STROKE; strokeJoin = Paint.Join.ROUND }
+    private val curve = Path()
+    override fun dispatchDraw(c: Canvas) {
+        if (pulled != 0f && tense > 0f) wires(c)
+        super.dispatchDraw(c)
+    }
+    private fun wires(c: Canvas) {
+        val w = width.toFloat(); val gap = ui.dp(17f); val n = (height / gap).toInt()
+        val shake = ((tense - .55f) / .45f).coerceIn(0f, 1f).let { it * it } * ui.dp(3f)
+        val time = SystemClock.uptimeMillis() % 100_000 / 1000f
+        val show = (tense * 2.5f).coerceAtMost(1f)
+        for (i in 1..n) {
+            val y = i * gap
+            val near = (1 - abs(y - grab) / (height * (.12f + .3f * tense))).coerceIn(0f, 1f) // el calor se extiende desde el dedo
+            val lift = warp(y) - y
+            wire.color = Ui.mix(Ui.mix(ui.t.bg, ui.t.faint, show), ui.t.accent, near * near * tense)
+            wire.strokeWidth = ui.dp(1f + near * tense * 1.1f)
+            curve.rewind()
+            for (k in 0..STEPS) {
+                val x = w * k / STEPS; val q = (x - fingerX) / (w * .3f); val bell = exp(-q * q)
+                val v = y + lift * (.25f + 1.05f * bell) + shake * near * bell * sin(x * .045f / ui.dp(1f) * 3 + time * 46 + i * 1.7f)
+                if (k == 0) curve.moveTo(x, v) else curve.lineTo(x, v)
+            }
+            c.drawPath(curve, wire)
+        }
+        if (shake > 0f) postInvalidateOnAnimation() // tiembla aunque el dedo no se mueva
     }
 
     /** Dónde queda la altura y al deformar la lámina. */
@@ -164,7 +193,7 @@ class HomePage(private val ui: Ui, private val sig: Signals, private val cb: Cal
         return y + pulled * t * t * (3 - 2 * t)
     }
     private fun stretch(d: Float) {
-        pulled = d
+        pulled = d; invalidate()
         fun set(v: View, top: Float) {
             if (d == 0f || v.height == 0) { v.translationY = 0f; v.scaleY = 1f; v.scaleX = 1f; return }
             val a = warp(top); val k = (warp(top + v.height) - a) / v.height
@@ -223,4 +252,4 @@ class HomePage(private val ui: Ui, private val sig: Signals, private val cb: Cal
 
 /** Favoritos en la pantalla principal; del siguiente en adelante, en la consola. */
 const val HOME_FAVS = 8
-private const val PROMPT = "buscar, calcular, preguntar"
+private const val STEPS = 36

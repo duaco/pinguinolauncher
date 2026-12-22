@@ -268,29 +268,31 @@ class ScreenTest {
         start(); shot("fav-1-inicio"); assertEquals(8, a.home.favsShown)
         val used = App.store.use(App.store.favs!![6])
         swipe(-15f); assertEquals("un roce no abre nada", View.GONE, a.drawer.visibility)
-        swipe(-140f); assertEquals(View.VISIBLE, a.drawer.visibility); shot("fav-2-consola")
+        swipe(-290f); assertEquals(View.VISIBLE, a.drawer.visibility); shot("fav-2-consola")
         assertEquals("no debió abrir la app bajo el dedo", used, App.store.use(App.store.favs!![6]), 0.0)
         val t = texts(a.drawer).map { it.text.toString() }.filter { it.isNotEmpty() }
         val i = t.indexOf("08"); assertEquals(listOf("08", "Notion", "09", "Todoist", "10", "Waze", "TODAS", "A", "Ajustes"), t.subList(i, i + 9))
         a.drawer.jump('W'); settle(); assertTrue(texts(a.drawer).any { it.text == "WhatsApp" }) // el dial salta a las letras, no a los favoritos
         a.closeDrawer(false); swipe(0f, -200f); assertEquals(1, a.pager.page)
         a.pager.go(0, false); App.store.favs = App.store.favs!!.take(3); a.home.refreshFavs(); settle()
-        swipe(-140f, ms = 80); assertEquals(View.VISIBLE, a.drawer.visibility); shot("fav-3-sin-mas")
+        swipe(-290f, ms = 80); assertEquals(View.VISIBLE, a.drawer.visibility); shot("fav-3-sin-mas")
     }
 
     @Test fun jalarEstiraYSoloTruenaEnElPunto() {
         App.store.favs = App.repo.all.take(8).map { it.key }; start()
         val d = a.resources.displayMetrics.density; val y = a.home.height * .6f; val top = a.home.getChildAt(1)
-        touch(a.pager, MotionEvent.ACTION_DOWN, 300f, y); for (i in 1..11) touch(a.pager, MotionEvent.ACTION_MOVE, 300f, y - i * 10 * d)
-        assertEquals("a 110 dp aún no abre", View.GONE, a.drawer.visibility)
+        touch(a.pager, MotionEvent.ACTION_DOWN, 300f, y); for (i in 1..25) touch(a.pager, MotionEvent.ACTION_MOVE, 300f, y - i * 10 * d)
+        assertEquals("a 250 dp aún no abre", View.GONE, a.drawer.visibility)
         val rows = texts(a.home).first { it.text == App.repo.all[7].label }.parent as View
         assertTrue("lo de abajo se estira ${rows.scaleY}", rows.scaleY > 1.2f); assertTrue("lo de arriba se aplasta ${top.scaleY}", top.scaleY < 1f)
-        assertTrue(texts(a.home).any { it.text == "un poco más" })
+        // ninguna fila se encima ni se voltea
+        val order = texts(a.home).filter { t -> App.repo.all.take(8).any { it.label == t.text } }.map { it.parent as View }
+        order.zipWithNext { p, q -> assertTrue(p.top + p.translationY + p.height * p.scaleY <= q.top + q.translationY + 1) }; assertTrue(order.all { it.scaleY > .1f })
         val b = Bitmap.createBitmap(a.window.decorView.width, a.window.decorView.height, Bitmap.Config.ARGB_8888); a.window.decorView.draw(Canvas(b))
         File(System.getProperty("user.dir")!!).let { if (it.name == "app") it.parentFile else it }.resolve("shots/jalar.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
-        touch(a.pager, MotionEvent.ACTION_UP, 300f, y - 110 * d); settle(); settle()
-        assertEquals(View.GONE, a.drawer.visibility); assertEquals(1f, rows.scaleY); assertEquals(0f, rows.translationY); assertTrue(texts(a.home).any { it.text == "buscar, calcular, preguntar" })
-        swipe(-130f); assertEquals(View.VISIBLE, a.drawer.visibility); a.closeDrawer(false); assertEquals(1f, rows.scaleY)
+        touch(a.pager, MotionEvent.ACTION_UP, 300f, y - 250 * d); settle(); settle()
+        assertEquals(View.GONE, a.drawer.visibility); assertEquals(1f, rows.scaleY); assertEquals(0f, rows.translationY);
+        swipe(-290f); assertEquals(View.VISIBLE, a.drawer.visibility); a.closeDrawer(false); assertEquals(1f, rows.scaleY)
     }
 
     @Test fun consolaComoUnChat() {

@@ -84,7 +84,7 @@ class HomeActivity : Activity(), Shell, Desk {
         pager = Pager(ui, object : Pager.Callback {
             override fun up() { ui.tick(pager, true); openDrawer(Repo.STAR, App.store.swipeKeys == "sí"); drawer.snap(); home.relax(false) }
             override fun down() { ui.tick(pager, true); home.relax(true); expandNotifications() }
-            override fun pull(dy: Float, y0: Float) = home.pull(dy, y0)
+            override fun pull(dy: Float, tension: Float, x: Float, y0: Float) = home.pull(dy, tension, x, y0)
             override fun let() = home.relax(true)
             override fun hold() { ui.tick(pager, true); openSettings() }
             override fun doubleTap() { when (App.store.doubleTap) { "luz" -> toggleTorch(); "foco" -> startFocus(Wisdom.DIVE); "claude" -> console.askClaude("") } }

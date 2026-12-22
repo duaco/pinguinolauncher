@@ -15,8 +15,8 @@ import kotlin.math.abs
 @SuppressLint("ViewConstructor")
 class Pager(ui: Ui, private val cb: Callback) : FrameLayout(ui.ctx) {
     interface Callback { fun up(); fun down(); fun hold(); fun doubleTap(); fun page(i: Int)
-        /** Se está jalando: dy con signo, y0 donde se agarró. */
-        fun pull(dy: Float, y0: Float)
+        /** Se está jalando: dy con signo, tension de 0 a 1 (truena), x del dedo, y0 donde se agarró. */
+        fun pull(dy: Float, tension: Float, x: Float, y0: Float)
         /** Se soltó antes de llegar al punto. */
         fun let()
     }
@@ -72,7 +72,10 @@ class Pager(ui: Ui, private val cb: Callback) : FrameLayout(ui.ctx) {
         if (e.actionMasked != MotionEvent.ACTION_DOWN) vt?.addMovement(e)
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> if (mode == 0) begin(e)
-            MotionEvent.ACTION_MOVE -> { decide(e); if (mode == 2) { val dy = e.y - y0; if (-dy >= reach || dy >= reachDown) vertical(e) else cb.pull(dy, y0) }; if (mode == 1) place((from - (e.x - x0) / width).coerceIn(-.04f, childCount - .96f)) }
+            MotionEvent.ACTION_MOVE -> { decide(e); if (mode == 2) { val dy = e.y - y0
+                // si agarraste muy arriba no cabe el jalón completo: se acorta
+                val p = if (dy < 0) -dy / minOf(reach, maxOf(reach * .4f, y0 * .8f)) else dy / reachDown
+                if (p >= 1f) vertical(e) else cb.pull(dy, p, e.x, y0) }; if (mode == 1) place((from - (e.x - x0) / width).coerceIn(-.04f, childCount - .96f)) }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                 vt?.computeCurrentVelocity(1000); val v = vt?.xVelocity ?: 0f; vt?.recycle(); vt = null
                 val fling = 500 * resources.displayMetrics.density
@@ -86,5 +89,5 @@ class Pager(ui: Ui, private val cb: Callback) : FrameLayout(ui.ctx) {
         return true
     }
 
-    companion object { const val UP = 120f; const val DOWN = 72f }
+    companion object { const val UP = 260f; const val DOWN = 72f }
 }
