@@ -295,6 +295,13 @@ class ScreenTest {
         swipe(-290f); assertEquals(View.VISIBLE, a.drawer.visibility); a.closeDrawer(false); assertEquals(1f, rows.scaleY)
     }
 
+    @Test fun jalonRapidoCuentaHastaDondeSueltas() {
+        start(); val d = a.resources.displayMetrics.density; val y = a.home.height * .8f
+        fun flick(end: Float) { touch(a.pager, MotionEvent.ACTION_DOWN, 300f, y); touch(a.pager, MotionEvent.ACTION_MOVE, 300f, y - 100 * d); touch(a.pager, MotionEvent.ACTION_UP, 300f, y - end * d); settle() }
+        flick(200f); assertEquals(View.GONE, a.drawer.visibility)
+        flick(300f); assertEquals(View.VISIBLE, a.drawer.visibility)
+    }
+
     @Test fun consolaComoUnChat() {
         start(); val k = Console(a); a.openDrawer(Repo.STAR, false); shot("chat-0")
         fun titles(q: String) = k.exact(q).map { it.title }

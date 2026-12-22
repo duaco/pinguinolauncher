@@ -64,6 +64,12 @@ class Pager(ui: Ui, private val cb: Callback) : FrameLayout(ui.ctx) {
         } else if (page == 0 && dy > slop * 1.2f && dy > dx) mode = 2
     }
 
+    private fun drag(e: MotionEvent) {
+        val dy = e.y - y0
+        // si agarraste muy arriba no cabe el jalón completo: se acorta
+        val p = if (dy < 0) -dy / minOf(reach, maxOf(reach * .4f, y0 * .8f)) else dy / reachDown
+        if (p >= 1f) vertical(e) else cb.pull(dy, p, e.x, y0)
+    }
     private fun vertical(e: MotionEvent) { mode = 3; if (e.y < y0) cb.up() else cb.down() }
 
     @SuppressLint("ClickableViewAccessibility")
@@ -72,13 +78,12 @@ class Pager(ui: Ui, private val cb: Callback) : FrameLayout(ui.ctx) {
         if (e.actionMasked != MotionEvent.ACTION_DOWN) vt?.addMovement(e)
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> if (mode == 0) begin(e)
-            MotionEvent.ACTION_MOVE -> { decide(e); if (mode == 2) { val dy = e.y - y0
-                // si agarraste muy arriba no cabe el jalón completo: se acorta
-                val p = if (dy < 0) -dy / minOf(reach, maxOf(reach * .4f, y0 * .8f)) else dy / reachDown
-                if (p >= 1f) vertical(e) else cb.pull(dy, p, e.x, y0) }; if (mode == 1) place((from - (e.x - x0) / width).coerceIn(-.04f, childCount - .96f)) }
+            MotionEvent.ACTION_MOVE -> { decide(e); if (mode == 2) drag(e); if (mode == 1) place((from - (e.x - x0) / width).coerceIn(-.04f, childCount - .96f)) }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                 vt?.computeCurrentVelocity(1000); val v = vt?.xVelocity ?: 0f; vt?.recycle(); vt = null
                 val fling = 500 * resources.displayMetrics.density
+                // un jalón rápido puede traer su último tramo junto con el "soltar"
+                if (mode == 2 && e.actionMasked == MotionEvent.ACTION_UP) drag(e)
                 if (mode == 2) cb.let()
                 if (mode == 1 && e.actionMasked == MotionEvent.ACTION_UP) pos = (from - (e.x - x0) / width).coerceIn(0f, childCount - 1f)
                 if (mode == 1) go(if (v < -fling) page + 1 else if (v > fling) page - 1 else Math.round(pos))
