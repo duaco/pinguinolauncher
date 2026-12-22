@@ -8,12 +8,14 @@ Launcher para Android 12+ (hecho para el Galaxy S23 y S23 Ultra). Texto en vez d
 |---|---|
 | **Dial: deslizar → subir → soltar** | sintoniza una letra, elige una app y la abre, sin levantar el dedo |
 | Tocar el dial | abre el cajón en esa letra (★ = desde el principio) |
-| Arriba / abajo | consola con teclado / notificaciones |
+| Arriba / abajo | consola, donde siguen tus favoritos (08, 09…) y luego A–Z / notificaciones |
 | Izquierda | panel de módulos y widgets |
-| Mantener | ajustes; sobre una app, su menú; sobre el reloj, inmersión (foco) |
+| Mantener | ajustes; sobre una app, su menú; sobre el reloj, inmersión (foco) y cambiar reloj |
 | Doble toque | linterna (configurable) |
 
-La consola busca apps y además: `15*4+2`, `?pregunta` (Claude), `+nota`, `t 10`, `a 7:30`, `foco 32`, `g`, `m`, `yt`, `tel`, `tema`, `luz`, `wifi`, `bt`, `ocultas`, `config`, `ayuda`.
+La consola busca apps y además: `15*4+2`, `?pregunta` (Claude), `+nota`, `t 10`, `a 7:30`, `foco 32`, `g`, `m`, `yt`, `tel`, `tema`, `reloj`, `luz`, `wifi`, `bt`, `ocultas`, `config`, `ayuda`.
+
+**Relojes:** lcd, flip, matriz, nixie, agujas, cinta, palabras y binario. Ajustes → reloj, o `reloj nixie` en la consola. Para crear otro: una clase `Face` y una línea en `Clocks.all` (`Faces.kt`).
 
 **Widgets de Claude:** en la app de Claude, "Agregar a la pantalla de inicio"; o en el panel, `+ agregar` → *widget de una app* → Claude.
 

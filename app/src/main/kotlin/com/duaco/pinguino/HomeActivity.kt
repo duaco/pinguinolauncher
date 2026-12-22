@@ -82,7 +82,7 @@ class HomeActivity : Activity(), Shell, Desk {
         })
         panel = Panel(ui, this, ::addMenu, ::itemMenu); panelStale = true
         pager = Pager(ui, object : Pager.Callback {
-            override fun up() = openDrawer(Repo.STAR, true)
+            override fun up() = openDrawer(Repo.STAR, App.store.swipeKeys == "sí")
             override fun down() = expandNotifications()
             override fun hold() { ui.tick(pager, true); openSettings() }
             override fun doubleTap() { when (App.store.doubleTap) { "luz" -> toggleTorch(); "foco" -> startFocus(Wisdom.DIVE); "claude" -> console.askClaude("") } }
@@ -93,6 +93,7 @@ class HomeActivity : Activity(), Shell, Desk {
             override fun menu(e: Entry) = appMenu(e, false)
             override fun close() = closeDrawer(true)
             override fun section(s: Char) { if (drawer.visibility == View.VISIBLE) dial.point(s) }
+            override fun favsAtHome() = home.favsShown
         }).apply { visibility = View.GONE }
         tune = TuneView(ui).apply { visibility = View.INVISIBLE }
         dial = DialView(ui, object : DialView.Callback {
@@ -196,17 +197,16 @@ class HomeActivity : Activity(), Shell, Desk {
     private fun appMenu(e: Entry, fromHome: Boolean) {
         val favs = App.store.favs.orEmpty(); val at = favs.indexOf(e.key)
         val hidden = e.key in App.store.hidden
-        fun setFavs(l: List<String>) { App.store.favs = l; home.refreshFavs() }
+        fun setFavs(l: List<String>) { App.store.favs = l; home.refreshFavs(); home.post { if (drawer.visibility == View.VISIBLE) drawer.refresh() } }
         fun move(d: Int) = setFavs(favs.toMutableList().apply { removeAt(at); add((at + d).coerceIn(0, size), e.key) })
         val items = ArrayList<Sheets.Item>()
         for (s in App.repo.shortcutsOf(e)) items += Sheets.Item((s.shortLabel ?: s.id).toString(), "atajo") { App.repo.startShortcut(s) }
         if (at >= 0) {
-            if (fromHome && at > 0) items += Sheets.Item("subir", "%02d → %02d".format(at, at - 1)) { move(-1) }
-            if (fromHome && at < favs.size - 1) items += Sheets.Item("bajar", "%02d → %02d".format(at, at + 1)) { move(1) }
-            items += Sheets.Item("quitar del inicio") { setFavs(favs - e.key) }
-        } else items += Sheets.Item("poner en el inicio", "${favs.size}/$MAX_FAVS") {
-            if (favs.size >= MAX_FAVS) App.repo.toast("El inicio está lleno: quita una primero") else setFavs(favs + e.key)
-        }
+            if (at >= HOME_FAVS) items += Sheets.Item("llevar al inicio", "%02d → %02d".format(at, HOME_FAVS - 1)) { move(HOME_FAVS - 1 - at) }
+            if (at > 0) items += Sheets.Item("subir", "%02d → %02d".format(at, at - 1)) { move(-1) }
+            if (at < favs.size - 1) items += Sheets.Item("bajar", "%02d → %02d".format(at, at + 1)) { move(1) }
+            items += Sheets.Item("quitar de favoritos") { setFavs(favs - e.key) }
+        } else items += Sheets.Item("poner en favoritos", "%02d · ".format(favs.size) + if (favs.size < HOME_FAVS) "inicio" else "consola") { setFavs(favs + e.key) }
         items += Sheets.Item("renombrar", if (e.label != e.original) e.original else "") { sheets.ask("Nombre (vacío = original)", e.label) { App.store.rename(e.key, it.takeIf { n -> n.trim() != e.original }); App.repo.reload() } }
         items += Sheets.Item(if (hidden) "mostrar" else "ocultar") { App.store.hidden = App.store.hidden.let { if (hidden) it - e.key else it + e.key }; App.repo.refilter() }
         items += Sheets.Item("información") { App.repo.openInfo(e) }
@@ -218,7 +218,19 @@ class HomeActivity : Activity(), Shell, Desk {
     }
 
     private fun focusMenu() = sheets.menu("inmersión: sin distracciones hasta salir a respirar",
-        listOf(10 to "un chapuzón", 25 to "un pomodoro", Wisdom.DIVE to "récord del emperador", 50 to "más allá del récord").map { (m, h) -> Sheets.Item("$m min", h) { startFocus(m) } })
+        listOf(10 to "un chapuzón", 25 to "un pomodoro", Wisdom.DIVE to "récord del emperador", 50 to "más allá del récord").map { (m, h) -> Sheets.Item("$m min", h) { startFocus(m) } } + Sheets.Item("cambiar reloj", App.store.clock) { clocks() })
+
+    private fun clocks() = sheets.page("Reloj") { c, _ ->
+        val now = java.util.Calendar.getInstance(); val h = now.get(java.util.Calendar.HOUR_OF_DAY); val m = now.get(java.util.Calendar.MINUTE)
+        for (d in Clocks.all) c.addView(ui.col(
+            ui.row(ui.label(d.id, if (d.id == App.store.clock) ui.t.accent else ui.t.ink), ui.label(" · " + d.about)),
+            ClockView(ui, d.id).apply { show("%02d:%02d".format(h, m), h, m); layoutParams = lp(MATCH, ui.dp(104), t = ui.dp(14)); importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO }
+        ).apply {
+            background = ui.box(ui.t.bg, 16f, if (d.id == App.store.clock) ui.t.accent else ui.t.faint); setPadding(ui.dp(16), ui.dp(14), ui.dp(16), ui.dp(16))
+            contentDescription = "Reloj ${d.id}: ${d.about}"; setOnClickListener { ui.tick(it, true); setClock(d.id) }
+        }, lp(MATCH, WRAP, b = ui.dp(10)))
+    }
+    override fun setClock(id: String) { App.store.clock = id; rebuild() }
 
     private fun addMenu() = sheets.menu("agregar al panel", buildList {
         add(Sheets.Item("widget", "de claude o tus apps", hot = true) { pickWidget() })
@@ -288,8 +300,8 @@ class HomeActivity : Activity(), Shell, Desk {
         head("el dial")
         line("desliza", "sintoniza una letra"); line("sube", "elige una app sin levantar el dedo"); line("suelta", "se abre"); line("toca", "abre el cajón en esa letra")
         head("gestos en el inicio")
-        line("arriba", "consola y teclado"); line("abajo", "notificaciones"); line("izquierda", "panel de widgets")
-        line("doble toque", App.store.doubleTap); line("mantener", "ajustes; sobre una app, su menú; sobre el reloj, inmersión"); line("pingüino", "tócalo, a veces dice algo útil")
+        line("arriba", "consola: siguen tus favoritos, luego todas"); line("abajo", "notificaciones"); line("izquierda", "panel de widgets")
+        line("doble toque", App.store.doubleTap); line("mantener", "ajustes; sobre una app, su menú; sobre el reloj, inmersión y cambiar reloj"); line("pingüino", "tócalo, a veces dice algo útil")
         head("consola")
         line("15*4+2", "calcula; Intro copia el resultado")
         for (k in console.commands) line(k.prefix + if (k.needsArg) " …" else "", k.help)
@@ -348,12 +360,14 @@ class HomeActivity : Activity(), Shell, Desk {
         head("aspecto")
         themes("tema de día", s.themeDay) { s.themeDay = it }
         themes("tema de noche", s.themeNight) { s.themeNight = it }
+        line("reloj", s.clock) { clocks() }
         pick("letra", s.font, listOf("pixel", "mono"), true) { s.font = it }
         pick("tamaño", s.size, listOf("S", "M", "L"), true) { s.size = it }
         pick("iconos", s.icons, listOf("no", "1bit", "color"), true) { s.icons = it }
         pick("pingüino", s.penguin, listOf("sí", "no")) { s.penguin = it; home.strip.invalidate() }
         head("comportamiento")
         pick("doble toque", s.doubleTap, listOf("no", "luz", "foco", "claude")) { s.doubleTap = it }
+        pick("teclado al deslizar arriba", s.swipeKeys, listOf("sí", "no")) { s.swipeKeys = it }
         pick("vibración", s.haptics, listOf("sí", "no")) { s.haptics = it }
         pick("autoabrir si hay uno", s.autoLaunch, listOf("sí", "no")) { s.autoLaunch = it }
         head("respaldo")
@@ -384,7 +398,6 @@ class HomeActivity : Activity(), Shell, Desk {
 
     private companion object {
         const val DIAL_GAP = 4
-        const val MAX_FAVS = 8
         const val REQ_HOME = 1; const val REQ_CAL = 2; const val REQ_EXPORT = 3; const val REQ_IMPORT = 4
     }
 }

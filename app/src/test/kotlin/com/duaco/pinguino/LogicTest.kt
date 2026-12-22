@@ -41,6 +41,12 @@ class LogicTest {
         assertNull(Casa.address("http://192.168.1.10@malo.com")); assertNull(Casa.address("")); assertNull(Casa.address("ftp://192.168.1.1"))
     }
 
+    @Test fun horaHablada() {
+        assertEquals(Triple("es la una", "en punto", "de la tarde"), spoken(13, 0))
+        assertEquals(Triple("son las doce", "y cuarto", "de la madrugada"), spoken(0, 15))
+        assertEquals("y treinta y uno", spoken(9, 31).second); assertEquals("y cuarenta", spoken(9, 40).second); assertEquals("y uno", spoken(9, 1).second); assertEquals("y media", spoken(9, 30).second)
+    }
+
     @Test fun moon() {
         // 2024-01-25 17:54 UTC fue luna llena; 2024-01-11 11:57 UTC, nueva
         assertEquals("luna llena", Moon(1706205240000).name)

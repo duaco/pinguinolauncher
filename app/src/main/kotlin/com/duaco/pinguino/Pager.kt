@@ -18,8 +18,9 @@ class Pager(ui: Ui, private val cb: Callback) : FrameLayout(ui.ctx) {
 
     var page = 0; private set
     private var pos = 0f
-    private var x0 = 0f; private var y0 = 0f; private var from = 0f; private var mode = 0 // 0 quieto, 1 horizontal, 2 vertical
+    private var x0 = 0f; private var y0 = 0f; private var from = 0f; private var mode = 0 // 0 quieto, 1 horizontal, 2 vertical, 3 vertical ya atendido
     private val slop = ViewConfiguration.get(context).scaledTouchSlop
+    private val reach = ui.dp(40f) // responde mientras deslizas, sin esperar a que sueltes
     private var vt: VelocityTracker? = null
     private var anim: ValueAnimator? = null
     private val taps = GestureDetector(context, object : GestureDetector.SimpleOnGestureListener() {
@@ -53,8 +54,12 @@ class Pager(ui: Ui, private val cb: Callback) : FrameLayout(ui.ctx) {
     private fun decide(e: MotionEvent) {
         if (mode != 0) return
         val dx = abs(e.x - x0); val dy = abs(e.y - y0)
-        if (dx > slop && dx > dy * 1.2f) { mode = 1; from = pos; x0 += if (e.x > x0) slop else -slop } // conserva lo ya recorrido else if (page == 0 && dy > slop * 1.5f) mode = 2
+        if (dx > slop && dx > dy * 1.2f) {
+            mode = 1; from = pos; x0 += if (e.x > x0) slop else -slop // conserva lo ya recorrido
+        } else if (page == 0 && dy > slop * 1.2f && dy > dx) mode = 2
     }
+
+    private fun vertical(e: MotionEvent) { mode = 3; if (e.y < y0) cb.up() else cb.down() }
 
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(e: MotionEvent): Boolean {
@@ -62,11 +67,11 @@ class Pager(ui: Ui, private val cb: Callback) : FrameLayout(ui.ctx) {
         if (e.actionMasked != MotionEvent.ACTION_DOWN) vt?.addMovement(e)
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> if (mode == 0) begin(e)
-            MotionEvent.ACTION_MOVE -> { decide(e); if (mode == 1) place((from - (e.x - x0) / width).coerceIn(-.04f, childCount - .96f)) }
+            MotionEvent.ACTION_MOVE -> { decide(e); if (mode == 2 && abs(e.y - y0) > reach) vertical(e); if (mode == 1) place((from - (e.x - x0) / width).coerceIn(-.04f, childCount - .96f)) }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                vt?.computeCurrentVelocity(1000); val v = vt?.xVelocity ?: 0f; vt?.recycle(); vt = null
+                vt?.computeCurrentVelocity(1000); val v = vt?.xVelocity ?: 0f; val vy = vt?.yVelocity ?: 0f; vt?.recycle(); vt = null
                 val fling = 500 * resources.displayMetrics.density
-                if (mode == 2 && e.actionMasked == MotionEvent.ACTION_UP) { val dy = e.y - y0; if (dy < -slop * 4) cb.up() else if (dy > slop * 4) cb.down() }
+                if (mode == 2 && e.actionMasked == MotionEvent.ACTION_UP && (abs(e.y - y0) > reach || abs(vy) > fling)) vertical(e)
                 if (mode == 1 && e.actionMasked == MotionEvent.ACTION_UP) pos = (from - (e.x - x0) / width).coerceIn(0f, childCount - 1f)
                 if (mode == 1) go(if (v < -fling) page + 1 else if (v > fling) page - 1 else Math.round(pos))
                 else if (pos != page.toFloat()) go(page)

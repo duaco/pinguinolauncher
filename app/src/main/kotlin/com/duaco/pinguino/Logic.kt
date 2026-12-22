@@ -124,3 +124,18 @@ class Life(val cols: Int, val rows: Int) {
         }
     }
 }
+
+private val NUMS = ("cero,una,dos,tres,cuatro,cinco,seis,siete,ocho,nueve,diez,once,doce,trece,catorce,quince,dieciséis,diecisiete,dieciocho,diecinueve,veinte," +
+    "veintiuno,veintidós,veintitrés,veinticuatro,veinticinco,veintiséis,veintisiete,veintiocho,veintinueve").split(",")
+
+/** La hora como se dice: ("son las tres", "y cuarto", "de la tarde"). */
+fun spoken(h: Int, m: Int): Triple<String, String, String> {
+    val n = (h + 11) % 12 + 1
+    fun min(v: Int): String = when {
+        v == 1 -> "uno"; v < 30 -> NUMS[v]
+        else -> listOf("treinta", "cuarenta", "cincuenta")[v / 10 - 3] + if (v % 10 == 0) "" else " y " + min(v % 10)
+    }
+    return Triple(if (n == 1) "es la una" else "son las ${NUMS[n]}",
+        when (m) { 0 -> "en punto"; 15 -> "y cuarto"; 30 -> "y media"; else -> "y " + min(m) },
+        when (h) { in 0..5 -> "de la madrugada"; in 6..11 -> "de la mañana"; in 12..18 -> "de la tarde"; else -> "de la noche" })
+}

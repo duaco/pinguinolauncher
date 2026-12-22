@@ -25,6 +25,7 @@ interface Shell {
     fun noteAdded()
     fun showHelp()
     fun showHidden()
+    fun setClock(id: String)
     fun house(t: Thing, o: Thing.Option)
 }
 
@@ -55,6 +56,7 @@ class Console(private val sh: Shell) {
         Command("yt", "busca en youtube") { q -> Action(q, "youtube") { view("https://www.youtube.com/results?search_query=" + Uri.encode(q)) } },
         Command("tel", "marca un número") { n -> Action(n, "marcar") { go(Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", n, null))) } },
         Command("tema", Theme.all.joinToString(" ") { it.id }) { a -> Theme.all.firstOrNull { it.id.startsWith(normalize(a)) }?.let { t -> Action(t.id, "tema") { sh.setTheme(t.id) } } },
+        Command("reloj", Clocks.all.joinToString(" ") { it.id }) { a -> Clocks.all.firstOrNull { it.id.startsWith(normalize(a)) }?.let { d -> Action(d.id, "reloj") { sh.setClock(d.id) } } },
         Command("casa", "acciona un dispositivo, ej. casa sala") { a ->
             App.casa.states.values.mapNotNull { t -> matchScore(normalize(t.name), normalize(a))?.let { t to it } }.minByOrNull { it.second }?.first
                 ?.let { t -> t.tap?.let { o -> Action("${t.name}: ${o.text}", "casa") { sh.house(t, o) } } } },

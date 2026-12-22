@@ -181,7 +181,7 @@ class ScreenTest {
         tap("Cámara", long = true, root = a.home); shot("s23-menu"); assertEquals(1, a.sheets.childCount)
         tap("subir"); assertEquals(0, a.sheets.childCount)
         assertEquals("Cámara", App.repo.favs()[0].label)
-        tap("Gmail", long = true, root = a.home); tap("quitar del inicio"); assertEquals(5, App.repo.favs().size)
+        tap("Gmail", long = true, root = a.home); tap("quitar de favoritos"); assertEquals(5, App.repo.favs().size)
         tap("Claude", long = true, root = a.home); tap("renombrar"); assertEquals(1, a.sheets.childCount)
         texts(a.sheets).first { it is android.widget.EditText }.text = "IA"; tap("guardar")
         assertEquals(0, a.sheets.childCount); assertTrue(App.repo.favs().any { it.label == "IA" })
@@ -254,6 +254,43 @@ class ScreenTest {
         s.takeRequest().let { assertEquals("/api/services/homeassistant/toggle", it.path); assertEquals("""{"entity_id":"light.sala"}""", it.body.readUtf8()) }
         s.shutdown(); App.casa.refresh(); await("sin red") { App.casa.problem == "no llego a tu casa" }
         a.pager.go(1, false); shot("casa-6-sin-red"); App.casa.forget()
+    }
+
+    /** Deslizar en el inicio, empezando sobre una app favorita, un evento cada 8 ms. */
+    private fun swipe(dyDp: Float, dxDp: Float = 0f, ms: Int = 160) {
+        val d = a.resources.displayMetrics.density; val x = 120 * d; val y = a.pager.height - 150 * d; val n = ms / 8; val t = SystemClock.uptimeMillis()
+        fun ev(act: Int, i: Int) { val e = MotionEvent.obtain(t, t + i * 8L, act, x + dxDp * d * i / n, y + dyDp * d * i / n, 0); a.pager.dispatchTouchEvent(e); e.recycle() }
+        ev(MotionEvent.ACTION_DOWN, 0); for (i in 1..n) ev(MotionEvent.ACTION_MOVE, i); ev(MotionEvent.ACTION_UP, n); settle()
+    }
+
+    @Test fun deslizarArribaSigueLosFavoritos() {
+        App.store.favs = "WhatsApp,Cámara,Claude,Chrome,Spotify,Gmail,Teléfono,Galería,Notion,Todoist,Waze".split(",").map { n -> App.repo.all.first { it.label == n }.key }
+        start(); shot("fav-1-inicio"); assertEquals(8, a.home.favsShown)
+        val used = App.store.use(App.store.favs!![6])
+        swipe(-15f); assertEquals("un roce no abre nada", View.GONE, a.drawer.visibility)
+        swipe(-140f); assertEquals(View.VISIBLE, a.drawer.visibility); shot("fav-2-consola")
+        assertEquals("no debió abrir la app bajo el dedo", used, App.store.use(App.store.favs!![6]), 0.0)
+        val t = texts(a.drawer).map { it.text.toString() }.filter { it.isNotEmpty() }
+        val i = t.indexOf("08"); assertEquals(listOf("08", "Notion", "09", "Todoist", "10", "Waze", "TODAS", "A", "Ajustes"), t.subList(i, i + 9))
+        a.drawer.jump('W'); settle(); assertTrue(texts(a.drawer).any { it.text == "WhatsApp" }) // el dial salta a las letras, no a los favoritos
+        a.closeDrawer(false); swipe(0f, -200f); assertEquals(1, a.pager.page)
+        a.pager.go(0, false); App.store.favs = App.store.favs!!.take(3); a.home.refreshFavs(); settle()
+        swipe(-60f, ms = 40); assertEquals(View.VISIBLE, a.drawer.visibility); shot("fav-3-sin-mas")
+    }
+
+    @Test fun relojes() {
+        start()
+        val g = android.widget.LinearLayout(a).apply { orientation = android.widget.LinearLayout.VERTICAL }
+        for (th in listOf("papel", "emperador")) {
+            val ui = Ui(a, Theme.of(th)); g.setBackgroundColor(ui.t.bg); g.removeAllViews()
+            for (f in Clocks.all) g.addView(ClockView(ui, f.id).apply { show("20:47", 20, 47) }, lp(ui.dp(312), ui.dp(118), l = ui.dp(24), t = ui.dp(18), b = ui.dp(8)))
+            g.measure(View.MeasureSpec.makeMeasureSpec(ui.dp(360), View.MeasureSpec.EXACTLY), 0); g.layout(0, 0, g.measuredWidth, g.measuredHeight)
+            val b = Bitmap.createBitmap(g.width, g.height, Bitmap.Config.ARGB_8888); g.draw(Canvas(b))
+            File(System.getProperty("user.dir")!!).let { if (it.name == "app") it.parentFile else it }.resolve("shots/relojes-$th.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        }
+        for (f in Clocks.all) { a.setClock(f.id); settle(); a.startFocus(25); settle(); FocusReceiver.stop(a); a.refresh(); settle() }
+        a.setClock("flip"); shot("reloj-flip"); a.openSettings(); tap("reloj"); shot("reloj-galeria"); a.sheets.clear()
+        Console(a).exact("reloj nix")[0].run(); assertEquals("nixie", App.store.clock)
     }
 
     @Test fun temasSeDibujan() {

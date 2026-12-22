@@ -29,10 +29,15 @@ class Drawer(private val ui: Ui, private val console: Console, private val cb: C
         fun menu(e: Entry)
         fun close()
         fun section(s: Char)
+        fun favsAtHome(): Int
     }
 
     private val icons = Icons(ui)
+    /** Rótulo entre grupos. */
+    private class Head(val text: String)
     private var rows: List<Any> = emptyList()
+    private var letters = 0 // dónde empieza A–Z; antes van los favoritos que siguen
+    private var number = 0 // número del primero de ellos
     private var onlyHidden = false
     private val count = ui.label("")
     private val list = ListView(context)
@@ -53,7 +58,7 @@ class Drawer(private val ui: Ui, private val console: Console, private val cb: C
             setOnScrollListener(object : AbsListView.OnScrollListener {
                 override fun onScrollStateChanged(v: AbsListView, s: Int) { if (s == 1) hideKeys() }
                 override fun onScroll(v: AbsListView, first: Int, n: Int, total: Int) {
-                    if (input.text.isEmpty()) (rows.getOrNull(first) as? Entry)?.let { cb.section(it.section) }
+                    if (input.text.isEmpty()) if (first < letters) cb.section(Repo.STAR) else (rows.getOrNull(first) as? Entry)?.let { cb.section(it.section) }
                 }
             })
         }
@@ -95,9 +100,10 @@ class Drawer(private val ui: Ui, private val console: Console, private val cb: C
         val q = input.text.toString()
         val searching = q.isNotBlank()
         if (searching) onlyHidden = false
+        letters = 0
         rows = when {
             onlyHidden -> App.repo.all.filter { it.key in App.store.hidden }
-            !searching -> App.repo.visible
+            !searching -> home()
             else -> { // el mejor resultado queda abajo, pegado al teclado
                 val apps = App.repo.search(q)
                 if (typed && App.store.autoLaunch == "sí" && apps.size == 1 && q.trim().length > 2 && console.exact(q).isEmpty()) {
@@ -110,10 +116,19 @@ class Drawer(private val ui: Ui, private val console: Console, private val cb: C
         count.text = when {
             onlyHidden -> "${rows.size} OCULTAS"
             searching -> "${rows.count { it is Entry }} APPS"
-            else -> "${rows.size} APPS"
+            else -> "${App.repo.visible.size} APPS"
         }
         adapter.notifyDataSetChanged()
         list.setSelection(if (searching) rows.size - 1 else if (typed) 0 else list.firstVisiblePosition)
+    }
+
+    /** La lista sigue donde terminó el inicio: favoritos 08, 09… y después todas. */
+    private fun home(): List<Any> {
+        val all = App.repo.favs(); number = minOf(cb.favsAtHome(), all.size)
+        val more = all.drop(number)
+        val top = if (more.isEmpty()) listOf(Head("mantén presionada una app para sumarla a favoritos")) else listOf(Head("siguen tus favoritos")) + more + Head("todas")
+        letters = top.size
+        return top + App.repo.visible
     }
 
     fun open(section: Char, keys: Boolean) {
@@ -125,8 +140,8 @@ class Drawer(private val ui: Ui, private val console: Console, private val cb: C
     fun showHidden() { onlyHidden = true; stay = true; if (input.text.isNotEmpty()) { input.setText(""); onlyHidden = true }; refresh(); hideKeys() }
     fun jump(section: Char) {
         if (input.text.isNotEmpty()) input.setText("")
-        val i = if (section == Repo.STAR) 0 else rows.indexOfFirst { it is Entry && it.section == section }
-        list.setSelection(i.coerceAtLeast(0))
+        val i = if (section == Repo.STAR) 0 else rows.withIndex().firstOrNull { (i, r) -> i >= letters && r is Entry && r.section == section }?.index ?: 0
+        list.setSelection(i)
     }
     fun showKeys() { input.requestFocus(); input.post { imm().showSoftInput(input, 0) } }
     fun hideKeys() { imm().hideSoftInputFromWindow(windowToken, 0); input.clearFocus() }
@@ -153,7 +168,7 @@ class Drawer(private val ui: Ui, private val console: Console, private val cb: C
         val side: TextView = ui.tv("", 12f, ui.t.accent, ui.pixel)
         init {
             gravity = Gravity.CENTER_VERTICAL; setPadding(ui.dp(24), 0, ui.dp(24), 0); minimumHeight = ui.dp(50)
-            addView(mark, lp(ui.dp(22), WRAP))
+            addView(mark, lp(ui.dp(26), WRAP))
             icon.importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
             addView(icon, lp(ui.dp(32), ui.dp(32), r = ui.dp(14)))
             addView(name, lp(0, WRAP, 1f)); addView(side, lp(WRAP, WRAP, l = ui.dp(10)))
@@ -164,16 +179,21 @@ class Drawer(private val ui: Ui, private val console: Console, private val cb: C
         override fun getCount() = rows.size
         override fun getItem(i: Int) = rows[i]
         override fun getItemId(i: Int) = i.toLong()
+        override fun areAllItemsEnabled() = false
+        override fun isEnabled(i: Int) = rows[i] !is Head
         override fun getView(i: Int, old: View?, parent: ViewGroup): View {
             val r = old as? Row ?: Row().apply { layoutParams = AbsListView.LayoutParams(MATCH, ui.dp(50)) }
             val item = rows[i]
             val searching = input.text.isNotBlank()
             val best = searching && i == rows.size - 1
             r.name.setTextColor(if (searching && !best) Ui.mix(ui.t.dim, ui.t.ink, .4f) else ui.t.ink)
+            r.name.setTextSize(0, ui.sp(if (item is Head) 11f else 20f)); r.name.typeface = if (item is Head) ui.pixel else ui.text
+            r.mark.setTextColor(if (i < letters) ui.t.dim else ui.t.accent)
             when (item) {
+                is Head -> { r.mark.text = ""; r.side.text = ""; r.icon.visibility = GONE; r.icon.tag = null; r.name.text = item.text.uppercase(); r.name.setTextColor(ui.t.dim) }
                 is Entry -> {
                     val prev = rows.getOrNull(i - 1) as? Entry
-                    r.mark.text = if (searching) (if (best) "■" else "") else if (prev?.section != item.section) item.section.toString() else ""
+                    r.mark.text = if (searching) (if (best) "■" else "") else if (i < letters) "%02d".format(number + i - 1) else if (prev?.section != item.section) item.section.toString() else ""
                     r.icon.visibility = if (icons.enabled) VISIBLE else GONE
                     if (icons.enabled) icons.into(r.icon, item)
                     r.name.text = item.label

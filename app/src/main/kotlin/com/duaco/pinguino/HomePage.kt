@@ -27,7 +27,7 @@ class HomePage(private val ui: Ui, private val sig: Signals, private val cb: Cal
     }
 
     private val date = ui.label("", ui.t.ink); private val batt = ui.label("")
-    private val clock = SegmentClock(ui)
+    private val clock = ClockView(ui, App.store.clock)
     private val status = ui.tv("", 13f, ui.t.dim)
     val strip = DayStrip(ui)
     private val music = ui.tv("", 14f)
@@ -78,11 +78,11 @@ class HomePage(private val ui: Ui, private val sig: Signals, private val cb: Cal
         val on = left > 0
         if (on != focusing) { focusing = on; strip.diving = on; favs.alpha = if (on) .35f else 1f; post { refreshStatus() } }
         clock.hot = on
-        if (on) { val s = left / 1000; clock.text = if (s < 6000) "%02d:%02d".format(s / 60, s % 60) else "%02d:%02d".format(s / 3600, s / 60 % 60) }
+        if (on) { val s = left / 1000; clock.show(if (s < 6000) "%02d:%02d".format(s / 60, s % 60) else "%02d:%02d".format(s / 3600, s / 60 % 60)) }
         else {
-            val c = Calendar.getInstance(); var h = c.get(Calendar.HOUR_OF_DAY)
+            val c = Calendar.getInstance(); val h24 = c.get(Calendar.HOUR_OF_DAY); var h = h24
             if (!DateFormat.is24HourFormat(context)) h = (h + 11) % 12 + 1
-            clock.text = "%02d:%02d".format(h, c.get(Calendar.MINUTE))
+            clock.show("%02d:%02d".format(h, c.get(Calendar.MINUTE)), h24, c.get(Calendar.MINUTE))
         }
         return on
     }
@@ -125,12 +125,14 @@ class HomePage(private val ui: Ui, private val sig: Signals, private val cb: Cal
     }
 
     fun refreshFavs() = favs.refresh()
+    /** Cuántos favoritos se ven aquí; los demás continúan en la consola. */
+    val favsShown get() = favs.fits
 
     /** Reparte el alto disponible: igual de cómodo en un S23 que en un S23 Ultra. */
     private inner class Favs : ViewGroup(context) {
         private var shown: List<Any> = listOf(0)
         fun refresh() {
-            val list = App.repo.favs(); val now = list.map { listOf(it.key, it.label, NotifService.counts[it.pkg] ?: 0) }
+            val list = App.repo.favs().take(HOME_FAVS); val now = list.map { listOf(it.key, it.label, NotifService.counts[it.pkg] ?: 0) }
             if (now == shown) return
             shown = now; removeAllViews()
             list.forEachIndexed { i, e ->
@@ -147,9 +149,12 @@ class HomePage(private val ui: Ui, private val sig: Signals, private val cb: Cal
                 })
             }
         }
-        private fun rowH(h: Int) = if (childCount == 0) 0 else (h / childCount).coerceIn(ui.dp(34), ui.dp(58))
+        private val minH = maxOf(ui.dp(28), ui.sp(26f).toInt())
+        var fits = HOME_FAVS; private set
+        private fun rowH(h: Int) = if (fits == 0) 0 else (h / fits).coerceAtMost(ui.dp(58))
         override fun onMeasure(ws: Int, hs: Int) {
             val w = MeasureSpec.getSize(ws); val h = MeasureSpec.getSize(hs); setMeasuredDimension(w, h)
+            fits = minOf(childCount, h / minH)
             for (i in 0 until childCount) {
                 val r = getChildAt(i) as LinearLayout
                 (r.getChildAt(1) as android.widget.TextView).maxWidth = w - ui.dp(80)
@@ -157,8 +162,13 @@ class HomePage(private val ui: Ui, private val sig: Signals, private val cb: Cal
             }
         }
         override fun onLayout(c: Boolean, l: Int, t: Int, r: Int, b: Int) {
-            val rh = rowH(b - t); val top = maxOf(0, b - t - rh * childCount) // apoyadas abajo, cerca del pulgar
-            for (i in 0 until childCount) getChildAt(i).layout(0, top + i * rh, r - l, top + (i + 1) * rh)
+            val rh = rowH(b - t); val top = maxOf(0, b - t - rh * fits) // apoyadas abajo, cerca del pulgar
+            for (i in 0 until childCount) getChildAt(i).run {
+                if (i < fits) layout(0, top + i * rh, r - l, top + (i + 1) * rh) else layout(0, 0, 0, 0)
+            }
         }
     }
 }
+
+/** Favoritos en la pantalla principal; del siguiente en adelante, en la consola. */
+const val HOME_FAVS = 8

@@ -6,52 +6,6 @@ import android.graphics.Path
 import android.view.View
 import java.util.Calendar
 
-/** Reloj LCD de siete segmentos, con los segmentos apagados visibles como en un Casio. */
-class SegmentClock(private val ui: Ui) : View(ui.ctx) {
-    var text = "00:00"; set(v) { if (field != v) { field = v; contentDescription = v; invalidate() } }
-    var hot = false; set(v) { if (field != v) { field = v; invalidate() } }
-    private val on = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val off = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = ui.t.faint }
-    private val accent = ui.paint(ui.t.accent)
-    private val segs = Array(7) { Path() }
-    private var dw = 0f; private var dh = 0f; private var gap = 0f; private var colon = 0f
-
-    override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) {
-        // 4 dígitos + 4 huecos + dos puntos + inclinación
-        dh = minOf(h.toFloat(), w / (4 * .54f + 4 * .11f + .17f + .08f))
-        dw = dh * .54f; gap = dh * .11f; colon = dh * .17f
-        val t = dh * .125f; val k = t / 2; val s = dh * .012f
-        val l = k; val r = dw - k; val top = k; val mid = dh / 2; val bot = dh - k
-        fun hz(p: Path, y: Float) = p.run { reset(); moveTo(l + s, y); lineTo(l + k + s, y - k); lineTo(r - k - s, y - k); lineTo(r - s, y); lineTo(r - k - s, y + k); lineTo(l + k + s, y + k); close() }
-        fun vt(p: Path, x: Float, a: Float, b: Float) = p.run { reset(); moveTo(x, a + s); lineTo(x + k, a + k + s); lineTo(x + k, b - k - s); lineTo(x, b - s); lineTo(x - k, b - k - s); lineTo(x - k, a + k + s); close() }
-        hz(segs[0], top); vt(segs[1], r, top, mid); vt(segs[2], r, mid, bot); hz(segs[3], bot)
-        vt(segs[4], l, mid, bot); vt(segs[5], l, top, mid); hz(segs[6], mid)
-    }
-
-    override fun onDraw(c: Canvas) {
-        on.color = if (hot) ui.t.accent else ui.t.ink
-        c.save()
-        c.translate(dh * .07f, (height - dh) / 2); c.skew(-.07f, 0f)
-        for (ch in text) {
-            if (ch == ':') {
-                val s = dh * .105f
-                for (y in floatArrayOf(.3f, .64f)) c.drawRect(colon / 2 - s / 2, dh * y, colon / 2 + s / 2, dh * y + s, accent)
-                c.translate(colon + gap, 0f)
-            } else {
-                val m = MASK.getOrElse(ch - '0') { 0 }
-                for (i in 0..6) if (m shr i and 1 == 0) c.drawPath(segs[i], off)
-                for (i in 0..6) if (m shr i and 1 == 1) c.drawPath(segs[i], on)
-                c.translate(dw + gap, 0f)
-            }
-        }
-        c.restore()
-    }
-
-    private companion object {
-        val MASK = intArrayOf(0x3F, 0x06, 0x5B, 0x4F, 0x66, 0x6D, 0x7D, 0x07, 0x7F, 0x6F)
-    }
-}
-
 /** Pingüino de 10×11 píxeles. */
 object Penguin {
     private val BODY = """
