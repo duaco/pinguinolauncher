@@ -121,7 +121,7 @@ class DialView(private val ui: Ui, private val cb: Callback) : View(ui.ctx) {
      */
     private fun warp(x: Float): Float {
         val n = sections.size - 1f; val room = width - pad * 2
-        val peak = ui.dp(34f)
+        val peak = ui.dp(34f) * (Hand.dialWidth / .85f).coerceAtMost(1f)
         if (grow == 0f || n < 1f || step >= peak) return x
         val at = (needle - pad) / step; val u = (x - pad) / step
         val from = bump(-at / SPAN); val k = SPAN * (bump((n - at) / SPAN) - from)
@@ -160,6 +160,8 @@ class DialView(private val ui: Ui, private val cb: Callback) : View(ui.ctx) {
             val x = warp(xOf(i))
             val near = (1 - abs(x - nx) / reach).coerceIn(0f, 1f) * grow
             txt.textSize = minOf(ui.sp(12f), step * 1.35f) + near * near * ui.dp(30f)
+            // en un dial angosto, las letras lejanas se encogen con su hueco
+            if (Hand.dialWidth < 1f && near == 0f) txt.textSize = minOf(txt.textSize, (warp(xOf(i) + step / 2) - warp(xOf(i) - step / 2)) * 1.6f)
             txt.color = if (i == index) ui.t.accent else if (s == Repo.STAR) ui.t.ink else Ui.mix(ui.t.dim, ui.t.ink, near)
             val t = s.toString()
             c.drawText(t, (x - txt.measureText(t) / 2).coerceIn(ui.dp(4f), width - ui.dp(4f) - txt.measureText(t)), base, txt)
@@ -188,6 +190,7 @@ class TuneView(private val ui: Ui) : View(ui.ctx) {
     private val big = ui.paint(ui.t.faint, 150f); private val txt = ui.paint(ui.t.ink, 24f, ui.text); private val small = ui.paint(ui.t.dim, 11f)
     private val accent = ui.paint(ui.t.accent)
     private val deadZone = ui.dp(DialView.RISE + 10f) // las apps empiezan sobre la lupa
+    private val right = Hand.tuneRight
 
     fun show(s: Char) {
         section = s
@@ -218,14 +221,16 @@ class TuneView(private val ui: Ui) : View(ui.ctx) {
             val on = i == selected
             txt.color = if (on) ui.t.ink else if (selected < 0) Ui.mix(ui.t.dim, ui.t.ink, .45f) else Ui.mix(ui.t.dim, ui.t.bg, .35f)
             val b = y - rowH / 2 - (txt.ascent() + txt.descent()) / 2
-            if (on) c.drawRect(x, y - rowH / 2 - ui.dp(5f), x + ui.dp(10f), y - rowH / 2 + ui.dp(5f), accent)
+            val sq = if (right) width - x - ui.dp(10f) else x
+            if (on) c.drawRect(sq, y - rowH / 2 - ui.dp(5f), sq + ui.dp(10f), y - rowH / 2 + ui.dp(5f), accent)
             val left = x + if (on) ui.dp(20f) else 0f
             val fit = android.text.TextUtils.ellipsize(e.label, android.text.TextPaint(txt), width - left - x, android.text.TextUtils.TruncateAt.END)
-            c.drawText(fit, 0, fit.length, left, b, txt)
+            c.drawText(fit, 0, fit.length, if (right) width - left - txt.measureText(fit, 0, fit.length) else left, b, txt)
         }
         if (total > list.size) {
             val y = height - deadZone - list.size * rowH - ui.dp(8f)
-            c.drawText(tr("+${total - list.size} · SUELTA AQUÍ PARA VER TODAS", "+${total - list.size} · DROP HERE TO SEE ALL"), x, y, small)
+            val s2 = tr("+${total - list.size} · SUELTA AQUÍ PARA VER TODAS", "+${total - list.size} · DROP HERE TO SEE ALL")
+            c.drawText(s2, if (right) width - x - small.measureText(s2) else x, y, small)
         }
     }
 }

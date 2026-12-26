@@ -54,10 +54,12 @@ class Sheets(private val ui: Ui) : FrameLayout(ui.ctx) {
         override fun onLayoutChange(v: View, l: Int, t: Int, r: Int, b: Int, l0: Int, t0: Int, r0: Int, b0: Int) { removeOnLayoutChangeListener(this); f() }
     })
 
+    private fun closeAt() = if (!Hand.closeBelow) Gravity.END or Gravity.TOP else Gravity.BOTTOM or if (Hand.left) Gravity.START else Gravity.END
+
     /** Una sola cosa a pantalla completa. */
     fun stage(v: View) {
         val box = FrameLayout(context).apply { setBackgroundColor(ui.t.bg); isClickable = true; addView(v, LayoutParams(MATCH, MATCH)) }
-        box.addView(ui.label(tr("cerrar ×", "close ×"), ui.t.ink).apply { setPadding(ui.dp(24), ui.dp(16), ui.dp(24), ui.dp(16)); setOnClickListener { back() } }, LayoutParams(WRAP, WRAP, Gravity.END or Gravity.TOP))
+        box.addView(ui.label(tr("cerrar ×", "close ×"), ui.t.ink).apply { setPadding(ui.dp(24), ui.dp(16), ui.dp(24), ui.dp(16)); setOnClickListener { back() } }, LayoutParams(WRAP, WRAP, closeAt()))
         val fit = { box.setPadding(0, insetTop + ui.dp(12), 0, insetBottom) }
         box.tag = fit; fit(); addView(box, LayoutParams(MATCH, MATCH)); box.alpha = 0f; box.animate().alpha(1f).setDuration(120).start()
     }
@@ -97,17 +99,33 @@ class Sheets(private val ui: Ui) : FrameLayout(ui.ctx) {
     }
 
     /** Pantalla completa con título gigante. build recibe la columna; llamar redraw() la vuelve a armar. */
-    fun page(title: String, build: (LinearLayout, redraw: () -> Unit) -> Unit) {
+    fun page(title: String, closed: () -> Unit = {}, build: (LinearLayout, redraw: () -> Unit) -> Unit) {
         val scroll = ScrollView(context).apply { setBackgroundColor(ui.t.bg); isClickable = true; isVerticalScrollBarEnabled = false; isFillViewport = true }
         val col = ui.col()
+        val box = FrameLayout(context)
+        val below = ui.block(tr("cerrar ×", "close ×")) { back() }
+        var low = lowered(this)
+        val place = {
+            val now = lowered(this)
+            col.setPadding(ui.dp(24), insetTop + ui.dp(12) + now, ui.dp(24), if (Hand.closeBelow) ui.dp(24) else insetBottom + ui.dp(24))
+            scroll.layoutParams = LayoutParams(MATCH, MATCH).apply { bottomMargin = if (Hand.closeBelow) insetBottom + ui.dp(64) else 0 }
+            if (now != low) { scroll.scrollBy(0, now - low); low = now } // lo que estás tocando no se mueve de su lugar
+            below.visibility = if (Hand.closeBelow) VISIBLE else GONE
+            below.layoutParams = LayoutParams(WRAP, WRAP, closeAt()).apply { setMargins(ui.dp(20), 0, ui.dp(20), insetBottom + ui.dp(12)) }
+        }
         lateinit var draw: () -> Unit
         draw = {
-            col.removeAllViews()
+            box.setBackgroundColor(ui.t.bg); col.removeAllViews()
             col.addView(ui.row(ui.tv(title.uppercase(), 40f, ui.t.ink, ui.pixel).apply { layoutParams = lp(0, WRAP, 1f) },
-                ui.label(tr("cerrar ×", "close ×"), ui.t.ink).apply { setPadding(ui.dp(16), ui.dp(16), 0, ui.dp(16)); setOnClickListener { back() } }), lp(MATCH, WRAP, b = ui.dp(14)))
+                ui.label(tr("cerrar ×", "close ×"), ui.t.ink).apply { setPadding(ui.dp(16), ui.dp(16), 0, ui.dp(16)); setOnClickListener { back() }; if (Hand.closeBelow) visibility = GONE }), lp(MATCH, WRAP, b = ui.dp(14)))
             build(col) { draw() }
+            place()
         }
-        val fit = { col.setPadding(ui.dp(24), insetTop + ui.dp(12), ui.dp(24), insetBottom + ui.dp(24)) }
-        draw(); fit(); scroll.tag = fit; scroll.addView(col); addView(scroll, LayoutParams(MATCH, MATCH))
+        scroll.addView(col); box.addView(scroll, LayoutParams(MATCH, MATCH)); box.addView(below, LayoutParams(WRAP, WRAP))
+        draw(); box.tag = place; addView(box, LayoutParams(MATCH, MATCH))
+        box.addOnAttachStateChangeListener(object : OnAttachStateChangeListener {
+            override fun onViewAttachedToWindow(v: View) = Unit
+            override fun onViewDetachedFromWindow(v: View) = closed()
+        })
     }
 }

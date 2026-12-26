@@ -49,6 +49,8 @@ interface Shell {
     fun setClock(id: String)
     fun setAi(id: String)
     fun setLang(id: String)
+    /** Un preset de [Hand], o null para abrir sus ajustes. */
+    fun setHand(id: String?)
     fun house(t: Thing, o: Thing.Option)
 }
 
@@ -115,6 +117,9 @@ class Console(private val sh: Shell) {
         Command("reloj|clock", tr("cambia la carátula", "changes the clock face"), choices = { Clocks.all.map { shown(it.id) } }) { a -> Clocks.all.firstOrNull { shown(it.id).startsWith(normalize(a)) }?.let { d -> Action(shown(d.id), tr("reloj", "clock")) { sh.setClock(d.id) } } },
         Command("ia|ai", tr("quién responde a ?", "who answers ?"), choices = { Ai.all.map { it.id } }) { a -> Ai.all.firstOrNull { it.id.startsWith(normalize(a)) }?.let { i -> Action(i.id, tr("ia principal", "main ai")) { sh.setAi(i.id) } } },
         Command("idioma|language", tr("español o inglés", "Spanish or English"), choices = { listOf("auto", "español", "english") }) { a -> listOf("auto", "español", "english").firstOrNull { normalize(it).startsWith(normalize(a)) }?.let { l -> Action(l, tr("idioma", "language")) { sh.setLang(l) } } },
+        Command("mano|hand", tr("usarlo con una mano", "one-handed use"), choices = { (Hand.presets.keys).map { shown(it) } + tr("ajustar", "adjust") }) { a ->
+            if (tr("ajustar", "adjust").startsWith(normalize(a))) Action(tr("ajustar", "adjust"), tr("una mano", "one hand")) { sh.setHand(null) }
+            else Hand.presets.keys.firstOrNull { shown(it).startsWith(normalize(a)) }?.let { p -> Action(shown(p), tr("una mano", "one hand")) { sh.setHand(p) } } },
         Command("ocultas|hidden", tr("apps escondidas", "apps you hid"), false) { Action(tr("apps ocultas", "hidden apps"), "pingüino") { sh.showHidden() } },
         Command("config", tr("ajustes de pingüino", "pingüino settings"), false) { Action(tr("configurar", "settings"), "pingüino") { sh.openSettings() } },
         Command("actualizar|update", tr("busca una versión nueva", "checks for a new version"), false) { Action(tr("actualizar", "update"), "pingüino") { sh.update() } },

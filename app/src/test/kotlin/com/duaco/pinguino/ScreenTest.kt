@@ -375,7 +375,7 @@ class ScreenTest {
         }
         view("inicio"); a.pager.go(1, false); view("panel"); a.panel.scrollTo(0, 100000); view("panel-abajo"); a.pager.go(0, false)
         a.openDrawer(Repo.STAR, false); view("cajon"); a.drawer.input.setText("/"); view("comandos"); a.closeDrawer(false)
-        a.openSettings(); view("ajustes"); a.sheets.clear(); a.showHelp(); view("ayuda"); a.sheets.clear()
+        a.openSettings(); view("ajustes"); a.sheets.clear(); a.setHand(null); view("mano"); a.sheets.clear(); a.showHelp(); view("ayuda"); a.sheets.clear()
         val k = Console(a)
         assertEquals(k.commands.size, k.commands.map { it.prefix }.toSet().size)
         for (q in listOf("/", "@", "#", "?", "+") + k.commands.filter { it.needsArg && it.prefix != "pass" }.map { "/${it.prefix} " }) check(q, k.exact(q).flatMap { listOf(it.title, it.hint) })
@@ -418,6 +418,33 @@ class ScreenTest {
         a.openDrawer(Repo.STAR, false); a.drawer.input.setText("/langu"); settle(); assertTrue(texts(a.drawer).any { it.text == "/language" }) // la consola también
         Console(a).exact("/idioma esp")[0].run(); settle(); assertFalse(home()); assertEquals("español", App.store.lang)
         Console(a).exact("/idioma auto")[0].run(); settle(); assertFalse(home())
+    }
+
+    @Test @Config(qualifiers = "es-rMX-w384dp-h824dp-560dpi") fun unaMano() {
+        start(); val d = a.resources.displayMetrics.density
+        assertEquals("normal", Hand.preset)
+        fun tour(n: String) {
+            shot("mano-$n-1-inicio"); a.pager.go(1, false); shot("mano-$n-2-panel"); a.pager.go(0, false)
+            a.openDrawer('N', false); shot("mano-$n-3-cajon"); assertEquals('N', a.drawer.at); App.repo.refilter(); settle(); assertEquals("no se recorre sola", 'N', a.drawer.at)
+            a.drawer.input.setText("ca"); shot("mano-$n-4-busqueda"); a.closeDrawer(false)
+            val x = xOf('C'); touch(a.dial, MotionEvent.ACTION_DOWN, x, 60f); touch(a.dial, MotionEvent.ACTION_MOVE, x, -(72 + 46 * 1.5f) * d); shot("mano-$n-5-dial"); assertNotNull(a.tune.picked()); touch(a.dial, MotionEvent.ACTION_CANCEL, x, 0f)
+        }
+        // se elige en la página; al cerrarla se rearma y vuelve a ajustes
+        a.openSettings(); texts(a.sheets).first { it.text == "una mano" }.let { t -> (t.parent as View).performClick() }; shot("mano-0-ajustes")
+        val old = a.dial; tap("diestro"); assertEquals("diestro", Hand.preset); assertSame(old, a.dial); shot("mano-0-diestro"); ((a.sheets.getChildAt(1) as android.view.ViewGroup).getChildAt(0) as android.widget.ScrollView).run { scrollTo(0, 100000) }; shot("mano-0-fin")
+        assertTrue(a.sheets.back()); settle(); assertNotSame(old, a.dial); assertTrue(texts(a.sheets).any { it.text == "diestro →" }); a.sheets.clear(); settle()
+        val w = (a.dial.parent as View).width; assertEquals(w - 12 * d, a.dial.right.toFloat(), 2f); assertTrue(a.dial.left > w * .15f)
+        tour("diestro")
+        Console(a).exact("/mano zurdo")[0].run(); settle(); assertEquals("zurdo", Hand.preset); assertEquals(12 * d, a.dial.left.toFloat(), 2f); tour("zurdo")
+        // al extremo, y pieza por pieza
+        for ((k, v) in mapOf("handDial" to "70%", "handLift" to "60", "handTall" to "extra", "handCount" to "4", "handFirst" to "abajo", "handPull" to "corto", "handRows" to "amplia", "handTop" to "40%")) App.store.setHand(k, v)
+        assertNull(Hand.preset); a.setClock("lcd"); settle(); tour("extremo"); assertEquals(4, a.home.favsShown)
+        val rows = texts(a.home); fun y(t: String) = IntArray(2).also { p -> rows.first { it.text == t }.getLocationInWindow(p) }.last()
+        assertTrue(y("WhatsApp") > y("Cámara"))
+        val from = a.home.height * .8f; touch(a.pager, MotionEvent.ACTION_DOWN, 300f, from); touch(a.pager, MotionEvent.ACTION_MOVE, 300f, from - 100 * d); touch(a.pager, MotionEvent.ACTION_UP, 300f, from - 150 * d); settle(); assertEquals(View.VISIBLE, a.drawer.visibility); a.closeDrawer(false)
+        a.showHelp(); shot("mano-extremo-6-ayuda"); a.sheets.clear()
+        val saved = App.store.export(); Hand.apply("normal"); assertEquals("normal", Hand.preset); App.store.import(saved); assertEquals("70%", Hand["handDial"])
+        Console(a).exact("/mano normal")[0].run(); settle(); shot("mano-normal"); assertEquals(8, Hand.favs)
     }
 
     @Test fun dadoYMoneda() {

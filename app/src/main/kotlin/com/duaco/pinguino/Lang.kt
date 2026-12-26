@@ -16,4 +16,6 @@ private val ENGLISH = mapOf(
     "sí" to "yes", "luz" to "light", "foco" to "focus", "ia" to "ai",
     "papel" to "paper", "hielo" to "ice", "humo" to "smoke", "emperador" to "emperor", "fosforo" to "phosphor", "ambar" to "amber",
     "matriz" to "matrix", "agujas" to "hands", "cinta" to "tape", "palabras" to "words", "binario" to "binary",
+    "normal" to "normal", "diestro" to "righty", "zurdo" to "lefty", "izquierda" to "left", "derecha" to "right", "arriba" to "top", "abajo" to "bottom",
+    "alto" to "tall", "compacta" to "compact", "amplia" to "roomy", "corto" to "short", "largo" to "long",
     "calendario" to "calendar", "casa" to "home", "nido" to "nest", "luna" to "moon", "sistema" to "system", "bitacora" to "log", "colonia" to "colony", "credo" to "creed")

@@ -40,7 +40,18 @@ class Drawer(private val ui: Ui, private val console: Console, private val cb: C
     private var number = 0 // número del primero de ellos
     private var onlyHidden = false
     private val count = ui.label("")
-    private val list = ListView(context)
+    /** Con "bajar listas", la primera fila empieza más abajo; al deslizar se usa toda la pantalla. */
+    private val list = object : ListView(context) {
+        override fun onMeasure(w: Int, h: Int) {
+            val t = (MeasureSpec.getSize(h) * Hand.top).toInt(); val moved = t != paddingTop
+            if (moved) setPadding(0, t, 0, paddingBottom)
+            super.onMeasure(w, h)
+            if (moved && aim >= 0 && aim < count) setSelection(aim) // la letra pedida se acomoda al margen nuevo
+        }
+        var aim = -1
+        /** La fila donde empieza la lectura: las que pasan por el espacio libre no cuentan. */
+        val reading: Int get() { for (i in 0 until childCount) if (getChildAt(i).bottom > paddingTop) return firstVisiblePosition + i; return firstVisiblePosition }
+    }
     /** Teclas con los símbolos que abren cada menú. */
     private val keys = ui.row()
     val input = EditText(context)
@@ -48,9 +59,13 @@ class Drawer(private val ui: Ui, private val console: Console, private val cb: C
 
     init {
         orientation = VERTICAL; setBackgroundColor(ui.t.bg); isClickable = true
-        addView(ui.row(count, View(context), ui.label(tr("cerrar ×", "close ×"), ui.t.ink).apply {
-            setPadding(ui.dp(16), ui.dp(16), ui.dp(24), ui.dp(16)); setOnClickListener { cb.close() }
-        }).apply { getChildAt(1).layoutParams = lp(0, 1, 1f); count.layoutParams = lp(WRAP, WRAP, l = ui.dp(24)) }, lp(MATCH, WRAP))
+        val close = ui.label(tr("cerrar ×", "close ×"), ui.t.ink).apply { setOnClickListener { cb.close() } }
+        val flip = Hand.closeBelow && Hand.left // el botón, del lado del pulgar
+        close.setPadding(ui.dp(if (flip) 24 else 16), ui.dp(16), ui.dp(if (flip) 16 else 24), ui.dp(16))
+        count.layoutParams = lp(WRAP, WRAP, l = if (flip) 0 else ui.dp(24), r = if (flip) ui.dp(24) else 0)
+        val gap = View(context).apply { layoutParams = lp(0, 1, 1f) }
+        val bar = if (flip) ui.row(close, gap, count) else ui.row(count, gap, close)
+        if (!Hand.closeBelow) addView(bar, lp(MATCH, WRAP))
         list.apply {
             adapter = this@Drawer.adapter; divider = null; dividerHeight = 0; isVerticalScrollBarEnabled = false
             selector = android.graphics.drawable.ColorDrawable(0); overScrollMode = OVER_SCROLL_NEVER
@@ -58,13 +73,15 @@ class Drawer(private val ui: Ui, private val console: Console, private val cb: C
             setOnItemClickListener { _, v, i, _ -> Touch.burst(v); activate(rows[i], v) }
             setOnItemLongClickListener { _, v, i, _ -> (rows[i] as? Entry)?.let { ui.tick(this, true); Touch.burst(v); cb.menu(it, v) }; true }
             setOnScrollListener(object : AbsListView.OnScrollListener {
-                override fun onScrollStateChanged(v: AbsListView, s: Int) { if (s == 1) hideKeys() }
+                override fun onScrollStateChanged(v: AbsListView, s: Int) { if (s == 1) { list.aim = -1; hideKeys() } }
                 override fun onScroll(v: AbsListView, first: Int, n: Int, total: Int) {
-                    if (input.text.isEmpty()) if (first < letters) cb.section(Repo.STAR) else (rows.getOrNull(first) as? Entry)?.let { cb.section(it.section) }
+                    val at = list.reading
+                    if (input.text.isEmpty()) if (at < letters) cb.section(Repo.STAR) else (rows.getOrNull(at) as? Entry)?.let { cb.section(it.section) }
                 }
             })
         }
         addView(list, lp(MATCH, 0, 1f))
+        if (Hand.closeBelow) addView(bar, lp(MATCH, WRAP))
         input.apply {
             background = null; typeface = ui.text; setTextSize(0, ui.sp(17f)); setTextColor(ui.t.ink); setHintTextColor(ui.t.dim)
             hint = tr("app, 15*4, / para comandos", "app, 15*4, / for commands"); isSingleLine = true; includeFontPadding = false; highlightColor = ui.t.faint
@@ -129,8 +146,9 @@ class Drawer(private val ui: Ui, private val console: Console, private val cb: C
             searching -> console.menuName(q)?.uppercase() ?: "${rows.count { it is Entry }} APPS"
             else -> "${App.repo.visible.size} APPS"
         }
+        if (searching) list.aim = -1
         adapter.notifyDataSetChanged()
-        list.setSelection(if (searching) rows.size - 1 else if (typed) 0 else list.firstVisiblePosition)
+        list.setSelection(if (searching) rows.size - 1 else if (typed) 0 else list.reading)
     }
 
     /** La lista sigue donde terminó el inicio: favoritos 08, 09… y después todas. */
@@ -152,8 +170,10 @@ class Drawer(private val ui: Ui, private val console: Console, private val cb: C
     fun jump(section: Char) {
         if (input.text.isNotEmpty()) input.setText("")
         val i = if (section == Repo.STAR) 0 else rows.withIndex().firstOrNull { (i, r) -> i >= letters && r is Entry && r.section == section }?.index ?: 0
-        list.setSelection(i)
+        list.aim = i; list.setSelection(i)
     }
+    /** La letra que se está leyendo. */
+    val at get() = (rows.getOrNull(list.reading) as? Entry)?.section
     fun showKeys() { input.requestFocus(); input.post { imm().showSoftInput(input, 0) } }
     fun hideKeys() { imm().hideSoftInputFromWindow(windowToken, 0); input.clearFocus() }
     private fun imm() = context.getSystemService(InputMethodManager::class.java)
@@ -184,11 +204,16 @@ class Drawer(private val ui: Ui, private val console: Console, private val cb: C
         val name = ui.tv("", 20f)
         val side: TextView = ui.tv("", 12f, ui.t.accent, ui.pixel)
         init {
-            gravity = Gravity.CENTER_VERTICAL; setPadding(ui.dp(24), 0, ui.dp(24), 0); minimumHeight = ui.dp(50); Touch.on(ui, this)
-            addView(mark, lp(ui.dp(26), WRAP))
-            icon.importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
-            addView(icon, lp(ui.dp(32), ui.dp(32), r = ui.dp(14)))
-            addView(name, lp(0, WRAP, 1f)); addView(side.apply { maxWidth = ui.dp(196) }, lp(WRAP, WRAP, l = ui.dp(10)))
+            gravity = Gravity.CENTER_VERTICAL; setPadding(ui.dp(24), 0, ui.dp(24), 0); minimumHeight = ui.dp(Hand.rowHeight); Touch.on(ui, this)
+            icon.importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO; side.maxWidth = ui.dp(196)
+            if (Hand.listRight) {
+                name.gravity = Gravity.END; mark.gravity = Gravity.END
+                addView(side, lp(WRAP, WRAP, r = ui.dp(10))); addView(name, lp(0, WRAP, 1f))
+                addView(icon, lp(ui.dp(32), ui.dp(32), l = ui.dp(14))); addView(mark, lp(ui.dp(26), WRAP))
+            } else {
+                addView(mark, lp(ui.dp(26), WRAP)); addView(icon, lp(ui.dp(32), ui.dp(32), r = ui.dp(14)))
+                addView(name, lp(0, WRAP, 1f)); addView(side, lp(WRAP, WRAP, l = ui.dp(10)))
+            }
         }
     }
 
@@ -199,7 +224,7 @@ class Drawer(private val ui: Ui, private val console: Console, private val cb: C
         override fun areAllItemsEnabled() = false
         override fun isEnabled(i: Int) = rows[i] !is Head
         override fun getView(i: Int, old: View?, parent: ViewGroup): View {
-            val r = old as? Row ?: Row().apply { layoutParams = AbsListView.LayoutParams(MATCH, ui.dp(50)) }
+            val r = old as? Row ?: Row().apply { layoutParams = AbsListView.LayoutParams(MATCH, ui.dp(Hand.rowHeight)) }
             val item = rows[i]
             val searching = input.text.isNotBlank()
             val best = searching && i == rows.size - 1

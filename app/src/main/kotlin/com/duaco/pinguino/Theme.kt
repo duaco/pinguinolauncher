@@ -92,3 +92,5 @@ const val MATCH = ViewGroup.LayoutParams.MATCH_PARENT
 const val WRAP = ViewGroup.LayoutParams.WRAP_CONTENT
 fun lp(w: Int, h: Int, weight: Float = 0f, l: Int = 0, t: Int = 0, r: Int = 0, b: Int = 0) =
     LinearLayout.LayoutParams(w, h, weight).apply { setMargins(l, t, r, b) }
+/** Espacio libre arriba de las pantallas que se deslizan. */
+fun lowered(v: View) = (v.resources.displayMetrics.heightPixels * Hand.top).toInt()

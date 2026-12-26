@@ -73,6 +73,7 @@ class HomeActivity : Activity(), Shell, Desk {
 
     @SuppressLint("ClickableViewAccessibility")
     private fun build() {
+        handStale = false
         ui = Ui(this, currentTheme(this)); console = Console(this) // los comandos cambian de nombre con el idioma
         home = HomePage(ui, signals, object : HomePage.Callback {
             override fun open(e: Entry, v: View) = App.repo.launch(e, v)
@@ -121,7 +122,8 @@ class HomeActivity : Activity(), Shell, Desk {
         main = ui.col().apply {
             clipChildren = false; clipToPadding = false // el dial crece por encima de su sitio
             addView(stage, lp(MATCH, 0, 1f))
-            addView(dial, lp(MATCH, ui.dp(64), l = ui.dp(12), r = ui.dp(12), t = ui.dp(DIAL_GAP), b = ui.dp(10)))
+            val side = ui.dp(12); val spare = ((resources.displayMetrics.widthPixels - side * 2) * (1 - Hand.dialWidth)).toInt()
+            addView(dial, lp(MATCH, ui.dp(Hand.dialHeight), l = side + if (Hand.left) 0 else spare, r = side + if (Hand.left) spare else 0, t = ui.dp(DIAL_GAP), b = ui.dp(10 + Hand.lift)))
         }
         val root = FrameLayout(this).apply {
             setBackgroundColor(ui.t.bg); addView(main); addView(sheets)
@@ -208,11 +210,12 @@ class HomeActivity : Activity(), Shell, Desk {
         val items = ArrayList<Sheets.Item>()
         for (s in App.repo.shortcutsOf(e)) items += Sheets.Item((s.shortLabel ?: s.id).toString(), tr("atajo", "shortcut")) { App.repo.startShortcut(s) }
         if (at >= 0) {
-            if (at >= HOME_FAVS) items += Sheets.Item(tr("llevar al inicio", "move to home"), "%02d → %02d".format(at, HOME_FAVS - 1)) { move(HOME_FAVS - 1 - at) }
-            if (at > 0) items += Sheets.Item(tr("subir", "move up"), "%02d → %02d".format(at, at - 1)) { move(-1) }
-            if (at < favs.size - 1) items += Sheets.Item(tr("bajar", "move down"), "%02d → %02d".format(at, at + 1)) { move(1) }
+            if (at >= Hand.favs) items += Sheets.Item(tr("llevar al inicio", "move to home"), "%02d → %02d".format(at, Hand.favs - 1)) { move(Hand.favs - 1 - at) }
+            val up = tr("subir", "move up"); val down = tr("bajar", "move down"); val flip = Hand.firstBelow && at < Hand.favs // con el primero abajo, subir es alejarse del 00
+            if (at > 0) items += Sheets.Item(if (flip) down else up, "%02d → %02d".format(at, at - 1)) { move(-1) }
+            if (at < favs.size - 1) items += Sheets.Item(if (flip) up else down, "%02d → %02d".format(at, at + 1)) { move(1) }
             items += Sheets.Item(tr("quitar de favoritos", "remove from favorites")) { setFavs(favs - e.key) }
-        } else items += Sheets.Item(tr("poner en favoritos", "add to favorites"), "%02d · ".format(favs.size) + if (favs.size < HOME_FAVS) tr("inicio", "home") else tr("consola", "console")) { setFavs(favs + e.key) }
+        } else items += Sheets.Item(tr("poner en favoritos", "add to favorites"), "%02d · ".format(favs.size) + if (favs.size < Hand.favs) tr("inicio", "home") else tr("consola", "console")) { setFavs(favs + e.key) }
         items += Sheets.Item(tr("renombrar", "rename"), if (e.label != e.original) e.original else "") { sheets.ask(tr("Nombre (vacío = original)", "Name (empty = original)"), e.label) { App.store.rename(e.key, it.takeIf { n -> n.trim() != e.original }); App.repo.reload() } }
         items += Sheets.Item(if (hidden) tr("mostrar", "unhide") else tr("ocultar", "hide")) { App.store.hidden = App.store.hidden.let { if (hidden) it - e.key else it + e.key }; App.repo.refilter() }
         items += Sheets.Item(tr("información", "app info")) { App.repo.openInfo(e) }
@@ -238,6 +241,7 @@ class HomeActivity : Activity(), Shell, Desk {
     }
     override fun setAi(id: String) { App.store.ai = id; rebuild(); App.repo.toast(tr("Ahora responde ${Ai.main().name}", "${Ai.main().name} answers now")) }
     override fun setLang(id: String) { App.store.lang = id; rebuild() }
+    override fun setHand(id: String?) { if (id == null) return openHand(); Hand.apply(id); rebuild(); App.repo.toast(tr("Una mano: ", "One hand: ") + shown(id)) }
     override fun setClock(id: String) { App.store.clock = id; rebuild() }
 
     private fun addMenu() = sheets.menu(tr("agregar al panel", "add to panel"), buildList {
@@ -316,7 +320,7 @@ class HomeActivity : Activity(), Shell, Desk {
     }
     override fun ask(title: String, initial: String, kind: Int, done: (String) -> Unit) = sheets.ask(title, initial, kind, done)
     override fun menu(title: String, items: List<Sheets.Item>) = sheets.menu(title, items)
-    override fun page(title: String, build: (LinearLayout, redraw: () -> Unit) -> Unit) = sheets.page(title, build)
+    override fun page(title: String, build: (LinearLayout, redraw: () -> Unit) -> Unit) = sheets.page(title, build = build)
     override fun house(t: Thing, o: Thing.Option) = CasaModule.act(this, t, o)
 
     private fun help(c: LinearLayout) {
@@ -342,21 +346,56 @@ class HomeActivity : Activity(), Shell, Desk {
         sheets.page(tr("Ajustes", "Settings")) { c, redraw -> settings(c, redraw) }
     }
 
+    /** Interruptor de bloques: la opción activa va en tinta invertida. */
+    private fun choice(c: LinearLayout, name: String, now: String, opts: List<String>, set: (String) -> Unit) = c.addView(ui.row(
+        ui.tv(name, 16f).apply { layoutParams = lp(0, WRAP, 1f) }).apply {
+        minimumHeight = ui.dp(48)
+        for (o in opts) addView(ui.tv(shown(o), 12f, if (o == now) ui.t.bg else ui.t.dim, ui.pixel).apply {
+            setBackgroundColor(if (o == now) ui.t.ink else ui.t.panel); setPadding(ui.dp(9), ui.dp(10), ui.dp(9), ui.dp(10))
+            contentDescription = "$name: ${shown(o)}"; isSelected = o == now
+            setOnClickListener { ui.tick(it); set(o) }
+        })
+    }, lp(MATCH, WRAP))
+
+    // ── una mano: la maqueta cambia al momento; el launcher se rearma al cerrar ──
+    private var handStale = false
+    private fun openHand() {
+        drawer.stay = true; drawer.hideKeys()
+        sheets.page(tr("Una mano", "One hand"), closed = { main.post {
+            if (handStale && !isDestroyed) { val back = sheets.childCount > 0; rebuild { if (back) openSettings() } }
+        } }) { c, redraw -> hand(c, redraw) }
+    }
+    private fun hand(c: LinearLayout, redraw: () -> Unit) {
+        fun head(s: String) = c.addView(ui.label(s, ui.t.accent), lp(MATCH, WRAP, t = ui.dp(20), b = ui.dp(4)))
+        fun pick(name: String, key: String, vararg opts: String) = choice(c, name, Hand[key], opts.toList()) { App.store.setHand(key, it); handStale = true; redraw() }
+        c.addView(HandPreview(ui).apply { contentDescription = tr("Vista previa", "Preview") }, lp(MATCH, ui.dp(230), b = ui.dp(8)))
+        choice(c, tr("base", "base"), Hand.preset.orEmpty(), Hand.presets.keys.toList()) { Hand.apply(it); handStale = true; redraw() }
+        head(tr("el dial", "the dial"))
+        pick(tr("ancho", "width"), "handDial", "100%", "85%", "70%")
+        if (Hand.dialWidth < 1f) pick(tr("pegado a la", "sticks to the"), "handSide", "izquierda", "derecha")
+        pick(tr("subirlo", "raise it"), "handLift", "0", "20", "40", "60")
+        pick(tr("grosor", "height"), "handTall", "normal", "alto", "extra")
+        pick(tr("sus apps", "its apps"), "handTune", "izquierda", "derecha")
+        head(tr("inicio", "home"))
+        pick(tr("favoritos", "favorites"), "handFavs", "izquierda", "derecha")
+        pick(tr("cuántos", "how many"), "handCount", "4", "5", "6", "7", "8")
+        pick(tr("el primero va", "first one goes"), "handFirst", "arriba", "abajo")
+        pick(tr("jalón arriba", "pull up"), "handPull", "corto", "normal", "largo")
+        head(tr("listas", "lists"))
+        pick(tr("texto", "text"), "handList", "izquierda", "derecha")
+        pick(tr("filas", "rows"), "handRows", "compacta", "normal", "amplia")
+        pick(tr("bajarlas", "lower them"), "handTop", "0%", "20%", "30%", "40%")
+        pick(tr("cerrar", "close"), "handClose", "arriba", "abajo")
+        c.addView(ui.tv(tr("toda la fila responde al toque, así que el texto puede quedar del lado que tu pulgar no tapa.", "the whole row responds to touch, so text can sit on the side your thumb doesn't cover."), 13f, ui.t.dim).apply { maxLines = 4 }, lp(MATCH, WRAP, t = ui.dp(14)))
+    }
+
     private fun settings(c: LinearLayout, redraw: () -> Unit) {
         fun head(s: String) = c.addView(ui.label(s, ui.t.accent), lp(MATCH, WRAP, t = ui.dp(20), b = ui.dp(4)))
         fun line(name: String, value: String, hot: Boolean = false, click: () -> Unit) = c.addView(ui.row(
             ui.tv(name, 17f).apply { layoutParams = lp(0, WRAP, 1f) },
             ui.tv(value, 13f, if (hot) ui.t.accent else ui.t.dim, ui.pixel)).apply { minimumHeight = ui.dp(48); setOnClickListener { ui.tick(it); click() } }, lp(MATCH, WRAP))
-        /** Interruptor de bloques: la opción activa va en tinta invertida. */
-        fun pick(name: String, now: String, opts: List<String>, look: Boolean = false, set: (String) -> Unit) = c.addView(ui.row(
-            ui.tv(name, 16f).apply { layoutParams = lp(0, WRAP, 1f) }).apply {
-            minimumHeight = ui.dp(48)
-            for (o in opts) addView(ui.tv(shown(o), 12f, if (o == now) ui.t.bg else ui.t.dim, ui.pixel).apply {
-                setBackgroundColor(if (o == now) ui.t.ink else ui.t.panel); setPadding(ui.dp(9), ui.dp(10), ui.dp(9), ui.dp(10))
-                contentDescription = "$name: ${shown(o)}"; isSelected = o == now
-                setOnClickListener { ui.tick(it); set(o); if (look) rebuild { openSettings() } else redraw() }
-            })
-        }, lp(MATCH, WRAP))
+        fun pick(name: String, now: String, opts: List<String>, look: Boolean = false, set: (String) -> Unit) =
+            choice(c, name, now, opts) { set(it); if (look) rebuild { openSettings() } else redraw() }
         fun themes(name: String, now: String, set: (String) -> Unit) {
             c.addView(ui.tv(name, 17f), lp(MATCH, WRAP, t = ui.dp(12), b = ui.dp(10)))
             c.addView(ui.row().apply {
@@ -398,6 +437,7 @@ class HomeActivity : Activity(), Shell, Desk {
         head(tr("inteligencia artificial", "artificial intelligence"))
         pick(tr("responde", "answers"), Ai.main().id, Ai.all.map { it.id }, true) { s.ai = it }
         head(tr("comportamiento", "behavior"))
+        line(tr("una mano", "one hand"), (Hand.preset?.let { shown(it) } ?: tr("a tu medida", "custom")) + " →") { openHand() }
         pick(tr("doble toque", "double tap"), s.doubleTap, listOf("no", "luz", "foco", "ia")) { s.doubleTap = it }
         pick(tr("teclado al deslizar arriba", "keyboard on swipe up"), s.swipeKeys, listOf("sí", "no")) { s.swipeKeys = it }
         pick(tr("vibración", "vibration"), s.haptics, listOf("sí", "no")) { s.haptics = it }

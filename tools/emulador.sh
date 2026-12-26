@@ -71,6 +71,10 @@ sh_ input text "se"; shot 5-busqueda 2
 sh_ input keyevent KEYCODE_DEL KEYCODE_DEL; sh_ input text "/"; shot 5b-comandos 2; dump | grep -q 'text="/tel"\|text="/t"' && ok "la barra muestra los comandos" || bad "la barra no muestra comandos"
 sh_ input keyevent KEYCODE_DEL; sh_ input text "/dice"; sleep 1; sh_ input keyevent KEYCODE_ENTER; sleep 1; shot 5c-dado 0; sleep 3; shot 5d-dado 0; dump | grep -q 'tap to throw again' && ok "el dado cae y da un resultado" || bad "el dado no terminó"
 sh_ input keyevent KEYCODE_HOME; sleep 2
+# una mano: cambia con un comando y vuelve al diseño original
+hand() { sh_ input swipe 540 1500 540 700 300; sleep 2; dump | grep -q EditText || bad "no abrió la consola"; tap 'for commands'; sh_ input text "/hand%s$1"; sleep 1; sh_ input keyevent KEYCODE_ENTER; sleep 2; }
+hand righty; shot 5e-diestro 0; hand normal; shot 5f-normal 0; dump | grep -q 'search, calculate, ask' && ok "una mano: ida y vuelta" || bad "una mano no volvió al inicio"
+sh_ input keyevent KEYCODE_HOME; sleep 2
 sh_ input swipe 900 1200 150 1200 150; shot 6-panel
 tap '^\+ add'; shot 7-agregar 0; tap '^widget$'; shot 8-apps 0
 tap '^google$'; shot 9-widgets 0; tap '^[0-9]+×[0-9]+$'; shot 10-panel-con-widget 4

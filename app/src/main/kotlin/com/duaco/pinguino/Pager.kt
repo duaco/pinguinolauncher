@@ -25,7 +25,7 @@ class Pager(ui: Ui, private val cb: Callback) : FrameLayout(ui.ctx) {
     private var pos = 0f
     private var x0 = 0f; private var y0 = 0f; private var from = 0f; private var mode = 0 // 0 quieto, 1 horizontal, 2 vertical, 3 vertical ya atendido
     private val slop = ViewConfiguration.get(context).scaledTouchSlop
-    private val reach = ui.dp(UP); private val reachDown = ui.dp(DOWN) // hasta aquí hay que jalar
+    private val reach = ui.dp(Hand.pull); private val reachDown = ui.dp(DOWN) // hasta aquí hay que jalar
     private var vt: VelocityTracker? = null
     private var anim: ValueAnimator? = null
     private val taps = GestureDetector(context, object : GestureDetector.SimpleOnGestureListener() {

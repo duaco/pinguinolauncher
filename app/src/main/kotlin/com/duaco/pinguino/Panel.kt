@@ -28,7 +28,7 @@ class Panel(private val ui: Ui, private val desk: Desk, private val onAdd: () ->
     init {
         isVerticalScrollBarEnabled = false; overScrollMode = OVER_SCROLL_NEVER; isFillViewport = true
         addView(ui.col().apply {
-            setPadding(ui.dp(16), ui.dp(12), ui.dp(16), ui.dp(24))
+            setPadding(ui.dp(16), ui.dp(12) + lowered(this), ui.dp(16), ui.dp(24))
             addView(ui.row(ui.tv("PANEL", 40f, ui.t.ink, ui.pixel).apply { layoutParams = lp(0, WRAP, 1f) }, ui.block(tr("+ agregar", "+ add")) { onAdd() }),
                 lp(MATCH, WRAP, l = ui.dp(6), b = ui.dp(16)))
             addView(flow, lp(MATCH, WRAP))

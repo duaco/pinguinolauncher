@@ -198,7 +198,7 @@ class HomePage(private val ui: Ui, private val sig: Signals, private val cb: Cal
         fun set(v: View, top: Float) {
             if (d == 0f || v.height == 0) { v.translationY = 0f; v.scaleY = 1f; v.scaleX = 1f; return }
             val a = warp(top); val k = (warp(top + v.height) - a) / v.height
-            v.pivotX = 0f; v.pivotY = 0f; v.translationY = a - top; v.scaleY = k; v.scaleX = 1 - (k - 1).coerceAtLeast(0f) * .16f // se adelgaza al estirarse
+            v.pivotX = if (Hand.favsRight && v.parent === favs) v.width.toFloat() else 0f; v.pivotY = 0f; v.translationY = a - top; v.scaleY = k; v.scaleX = 1 - (k - 1).coerceAtLeast(0f) * .16f // se adelgaza al estirarse
         }
         for (i in 0 until childCount) getChildAt(i).let { v ->
             if (v === favs) for (j in 0 until favs.childCount) favs.getChildAt(j).let { set(it, favs.top + it.top.toFloat()) } else set(v, v.top.toFloat())
@@ -213,7 +213,7 @@ class HomePage(private val ui: Ui, private val sig: Signals, private val cb: Cal
     private inner class Favs : ViewGroup(context) {
         private var shown: List<Any> = listOf(0)
         fun refresh() {
-            val list = App.repo.favs().take(HOME_FAVS); val now = list.map { listOf(it.key, it.label, NotifService.counts[it.pkg] ?: 0) }
+            val list = App.repo.favs().take(Hand.favs); val now = list.map { listOf(it.key, it.label, NotifService.counts[it.pkg] ?: 0) }
             if (now == shown) return
             shown = now; removeAllViews()
             list.forEachIndexed { i, e ->
@@ -224,6 +224,11 @@ class HomePage(private val ui: Ui, private val sig: Signals, private val cb: Cal
                     if (n > 0) addView(ui.tv(" ${minOf(n, 99)} ", 12f, ui.t.bg, ui.pixel).apply {
                         background = ui.box(ui.t.accent, 4f); setPadding(ui.dp(2), ui.dp(3), ui.dp(2), ui.dp(3)); minWidth = ui.dp(20); gravity = Gravity.CENTER
                     }, lp(WRAP, WRAP, l = ui.dp(10)))
+                    if (Hand.favsRight) { // espejo: número al borde derecho y el globo hacia adentro
+                        val v = List(childCount) { getChildAt(it) }.reversed(); removeAllViews(); v.forEach(::addView); gravity = Gravity.END or Gravity.CENTER_VERTICAL
+                        (v.last() as android.widget.TextView).gravity = Gravity.END
+                        if (v.size > 2) (v[0].layoutParams as LinearLayout.LayoutParams).setMargins(0, 0, ui.dp(10), 0)
+                    }
                     contentDescription = e.label + if (n > 0) tr(", $n notificaciones", ", $n notifications") else ""
                     Touch.on(ui, this)
                     setOnClickListener { Touch.burst(this); postDelayed({ cb.open(e, this) }, 70) } // que alcance a verse la onda
@@ -232,26 +237,25 @@ class HomePage(private val ui: Ui, private val sig: Signals, private val cb: Cal
             }
         }
         private val minH = maxOf(ui.dp(28), ui.sp(26f).toInt())
-        var fits = HOME_FAVS; private set
+        var fits = Hand.favs; private set
         private fun rowH(h: Int) = if (fits == 0) 0 else (h / fits).coerceAtMost(ui.dp(58))
         override fun onMeasure(ws: Int, hs: Int) {
             val w = MeasureSpec.getSize(ws); val h = MeasureSpec.getSize(hs); setMeasuredDimension(w, h)
             fits = minOf(childCount, h / minH)
             for (i in 0 until childCount) {
                 val r = getChildAt(i) as LinearLayout
-                (r.getChildAt(1) as android.widget.TextView).maxWidth = w - ui.dp(80)
+                (r.getChildAt(if (Hand.favsRight) r.childCount - 2 else 1) as android.widget.TextView).maxWidth = w - ui.dp(80)
                 r.measure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(rowH(h), MeasureSpec.EXACTLY))
             }
         }
         override fun onLayout(c: Boolean, l: Int, t: Int, r: Int, b: Int) {
             val rh = rowH(b - t); val top = maxOf(0, b - t - rh * fits) // apoyadas abajo, cerca del pulgar
             for (i in 0 until childCount) getChildAt(i).run {
-                if (i < fits) layout(0, top + i * rh, r - l, top + (i + 1) * rh) else layout(0, 0, 0, 0)
+                val at = if (Hand.firstBelow) fits - 1 - i else i
+                if (i < fits) layout(0, top + at * rh, r - l, top + (at + 1) * rh) else layout(0, 0, 0, 0)
             }
         }
     }
 }
 
-/** Favoritos en la pantalla principal; del siguiente en adelante, en la consola. */
-const val HOME_FAVS = 8
 private const val STEPS = 36

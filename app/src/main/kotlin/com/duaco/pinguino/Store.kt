@@ -35,6 +35,10 @@ class Store(ctx: Context) {
     var habit get() = str("habit", tr("moverme", "move")); set(v) = put("habit", v)
     var focusUntil get() = str("focusUntil", "0").toLong(); set(v) = put("focusUntil", v.toString())
 
+    /** Ajustes de una mano; ver [Hand]. */
+    fun hand(k: String) = str(k, Hand.base.getValue(k))
+    fun setHand(k: String, v: String) = put(k, v)
+
     /** null = primera vez */
     var favs: List<String>?
         get() = p.getString("favs", null)?.let { JSONArray(it).strings() }
@@ -110,7 +114,7 @@ class Store(ctx: Context) {
     private companion object {
         const val DEFAULT_PANEL = """[{"t":"m","id":"calendario"},{"t":"m","id":"casa"},{"t":"m","id":"nido"},{"t":"m","id":"luna","half":true},{"t":"m","id":"sistema","half":true},{"t":"m","id":"memo"},{"t":"m","id":"bitacora"},{"t":"m","id":"colonia"}]"""
         val PORTABLE = setOf("themeDay", "themeNight", "font", "size", "clock", "ai", "lang", "swipeKeys", "icons", "doubleTap", "penguin", "haptics", "autoLaunch", "autoUpdate",
-            "habit", "favs", "hidden", "names", "use", "notes", "habitDays", "panel")
+            "habit", "favs", "hidden", "names", "use", "notes", "habitDays", "panel") + Hand.base.keys
     }
 }
 
