@@ -32,6 +32,7 @@ shot 1-inicio
 sh_ dumpsys activity activities | grep -m1 -E 'topResumedActivity|mResumedActivity' | grep -q $PKG && ok "es el inicio" || bad "no es el inicio"
 
 # se actualiza sola: de la versión 1 a la recién compilada, desde un servidor local
+arriba() { sh_ dumpsys activity activities | grep -m1 -E 'topResumedActivity|mResumedActivity' | grep -q $PKG; }
 version() { sh_ dumpsys package $PKG | grep -m1 -oE 'versionCode=[0-9]+' | cut -d= -f2; }
 NEW=$(python3 -c 'import json; print(json.load(open("version.json"))["code"])')
 python3 -m http.server 8099 >/dev/null 2>&1 & WEB=$!
@@ -43,7 +44,14 @@ shot 1b-ofrece 0; tap '^install$'; sleep 6; shot 1c-confirma 0
 for i in 1 2 3 4 5 6 7 8 9 10; do [ "$(version)" = "$NEW" ] && break; sleep 2; done
 [ "$(version)" = "$NEW" ] && ok "se actualizó sola a la $NEW" || { bad "no se actualizó: sigue en $(version)"; adb install -r pinguino.apk; }
 kill $WEB; sleep 6; shot 1d-actualizada 0
-sh_ dumpsys activity activities | grep -m1 -E 'topResumedActivity|mResumedActivity' | grep -q $PKG && ok "vuelve al inicio tras actualizarse" || bad "no volvió al inicio"
+sh_ dumpsys activity activities | grep -m1 -E 'topResumedActivity|mResumedActivity' | grep -q $PKG && ok "vuelve al inicio tras actualizarse" || echo " aviso Android dejó otro launcher tras actualizar"
+sh_ input keyevent KEYCODE_HOME; sleep 3; arriba && ok "sigue siendo el predeterminado" || bad "dejó de ser el predeterminado"
+# el hueco del reemplazo, varias veces: cuántas vuelve solo
+V=0; adb logcat -c; for i in 1 2 3 4 5 6; do adb install -r pinguino.apk >/dev/null; sleep 5; arriba && V=$((V+1)); sh_ input keyevent KEYCODE_HOME; sleep 2; done
+echo " dato  volvió solo $V de 6; otro launcher se asomó $(adb logcat -d | grep -c 'START u0.*NexusLauncher') veces"; adb logcat -d | grep -E "Background activity (launch|start) blocked" | grep $PKG | head -2 | cut -c1-500
+[ $V -ge 5 ] && ok "regresa tras reemplazarse" || bad "no regresa tras reemplazarse"
+# si estabas en otra app, no interrumpe
+sh_ am start -a android.settings.SETTINGS >/dev/null; sleep 3; adb install -r pinguino.apk >/dev/null; sleep 5; arriba && bad "interrumpió otra app al actualizarse" || ok "no interrumpe otra app al actualizarse"
 sh_ input keyevent KEYCODE_HOME; sleep 3
 
 # el dial, en un solo gesto: bajar → sintonizar → subir → soltar

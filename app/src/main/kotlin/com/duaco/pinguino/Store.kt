@@ -32,6 +32,8 @@ class Store(ctx: Context) {
     /** Versión que dijiste "ahora no": ya no se anuncia en el inicio. */
     var updateSkipped get() = str("updateSkipped", "0").toInt(); set(v) = put("updateSkipped", v.toString())
     var lastVersion get() = str("lastVersion", "0").toInt(); set(v) = put("lastVersion", v.toString())
+    /** Si el inicio está a la vista; sobrevive a que Android cierre la app para actualizarla. */
+    var onTop get() = str("onTop", "no"); set(v) = put("onTop", v)
     var habit get() = str("habit", tr("moverme", "move")); set(v) = put("habit", v)
     var focusUntil get() = str("focusUntil", "0").toLong(); set(v) = put("focusUntil", v.toString())
 

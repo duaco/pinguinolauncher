@@ -155,9 +155,9 @@ class HomeActivity : Activity(), Shell, Desk {
     // ── ciclo de vida: con la pantalla apagada no corre nada ──
     override fun onStart() { super.onStart(); App.host.startListening(); if (panelStale || shownPanel != App.store.panel) loadPanel() }
     private var shownPanel: List<Store.Item>? = null
-    override fun onStop() { super.onStop(); runCatching { App.host.stopListening() } }
+    override fun onStop() { super.onStop(); App.store.onTop = "no"; runCatching { App.host.stopListening() } }
     override fun onResume() {
-        super.onResume()
+        super.onResume(); App.store.onTop = "sí"
         NotifService.listener = { home.refreshFavs(); home.refreshMusic() }
         registerReceiver(minute, IntentFilter().apply {
             addAction(Intent.ACTION_TIME_TICK); addAction(Intent.ACTION_TIME_CHANGED); addAction(Intent.ACTION_TIMEZONE_CHANGED)

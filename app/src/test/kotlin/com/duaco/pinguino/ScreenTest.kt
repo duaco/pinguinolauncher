@@ -411,6 +411,15 @@ class ScreenTest {
         }
     }
 
+    @Test fun vuelveTrasReemplazarse() {
+        start(); assertEquals("sí", App.store.onTop)
+        val app = RuntimeEnvironment.getApplication(); val roles = shadowOf(app.getSystemService(android.app.role.RoleManager::class.java))
+        fun replaced(): Boolean { while (shadowOf(app).nextStartedActivity != null) Unit; ReplacedReceiver().onReceive(app, Intent(Intent.ACTION_MY_PACKAGE_REPLACED)); return shadowOf(app).nextStartedActivity?.component?.className == HomeActivity::class.java.name }
+        assertFalse("sin ser el predeterminado, no", replaced())
+        roles.addHeldRole(android.app.role.RoleManager.ROLE_HOME); assertTrue(replaced())
+        c.pause().stop(); assertFalse("en otra app, no interrumpe", replaced())
+    }
+
     @Test fun idiomaAMano() { // el teléfono está en español
         start(); fun home() = texts(a.home).any { it.text == "search, calculate, ask" }
         assertFalse(home()); a.openSettings(); tap("english"); settle()

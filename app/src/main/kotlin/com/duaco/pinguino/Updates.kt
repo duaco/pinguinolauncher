@@ -126,3 +126,15 @@ class UpdateReceiver : BroadcastReceiver() {
         }
     }
 }
+
+/**
+ * Al reemplazar la app, Android a veces alcanza a abrir otro launcher en el hueco.
+ * Si Pingüino estaba en pantalla, vuelve; si estabas en otra app, no interrumpe.
+ */
+class ReplacedReceiver : BroadcastReceiver() {
+    override fun onReceive(c: Context, i: Intent) {
+        if (i.action != Intent.ACTION_MY_PACKAGE_REPLACED || App.store.onTop != "sí") return
+        if (!c.getSystemService(android.app.role.RoleManager::class.java).isRoleHeld(android.app.role.RoleManager.ROLE_HOME)) return
+        runCatching { c.startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).setClass(c, HomeActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+    }
+}
