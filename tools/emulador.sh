@@ -133,7 +133,12 @@ bt CONNECTED; tap '^map$'; sleep 10; echo " dato  sin permiso, al abrir el mapa 
 tap '^skip$'; bt DISCONNECTED; sh_ appops set $PKG WRITE_SETTINGS allow; sh_ input keyevent KEYCODE_HOME; sleep 3
 bt CONNECTED; tap '^map$'; sleep 10; G=$(giro); case "$G" in 1|3) ok "auto: el mapa se queda en horizontal";; *) bad "auto: el mapa giró a $G";; esac; shot 21-giro-con 0
 [ "$(ajuste)" = "0,0" ] && bad "auto: no cambió el ajuste de giro" || ok "auto: ajuste de giro durante el viaje: $(ajuste)"
-tap '^home$'; for i in 1 2 3; do sleep 8; shot 22-navega-$i 0; done
+sh_ input tap 250 300; sleep 1; tap '^home$' # uiautomator solo ve la mitad que tiene el foco: primero, la nuestra
+textos() { dump | grep -oE ' (text|content-desc)="[^"]+"' | cut -d'"' -f2 | sort -u | head -25 | tr '\n' '|' | cut -c1-400; }
+sleep 14; shot 22-navega-1 0; echo " dato  Maps muestra: $(textos)"
+# el aviso de la primera vez que se navega
+for t in '^(got it|ok|accept|start)$'; do dump | grep -qiE 'text="(got it|ok|accept|start)"' && tap "$t"; done; sleep 8; shot 22-navega-2 0; echo " dato  Maps muestra: $(textos)"
+sh_ am start -a android.intent.action.VIEW -d "'google.navigation:q=37.8199,-122.4783&mode=d'" $MAPS >/dev/null; sleep 12; shot 22-navega-3 0; echo " dato  con el punto exacto: $(textos)"
 sh_ dumpsys activity services $MAPS | grep -E 'ServiceRecord|isForeground=true' | grep -i -B1 'isForeground=true' | cut -c1-160 | sed 's/^/ dato  /'
 bt DISCONNECTED 4; [ "$(ajuste)" = "0,0" ] && ok "auto: el giro queda como estaba" || bad "auto: el giro quedó en $(ajuste)"; sh_ am force-stop $MAPS
 
