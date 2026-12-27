@@ -375,7 +375,7 @@ class ScreenTest {
         }
         view("inicio"); a.pager.go(1, false); view("panel"); a.panel.scrollTo(0, 100000); view("panel-abajo"); a.pager.go(0, false)
         a.openDrawer(Repo.STAR, false); view("cajon"); a.drawer.input.setText("/"); view("comandos"); a.closeDrawer(false)
-        a.openSettings(); view("ajustes"); a.sheets.clear(); a.setHand(null); view("mano"); a.sheets.clear(); a.openCar(); view("auto"); a.sheets.clear(); a.showHelp(); view("ayuda"); a.sheets.clear()
+        a.openSettings(); view("ajustes"); a.sheets.clear(); a.setHand(null); view("mano"); a.sheets.clear(); a.openCar(); view("auto"); a.sheets.clear(); a.showNews(0); view("novedades"); a.sheets.clear(); a.showHelp(); view("ayuda"); a.sheets.clear()
         val k = Console(a)
         assertEquals(k.commands.size, k.commands.map { it.prefix }.toSet().size)
         for (q in listOf("/", "@", "#", "?", "+") + k.commands.filter { it.needsArg && it.prefix != "pass" }.map { "/${it.prefix} " }) check(q, k.exact(q).flatMap { listOf(it.title, it.hint) })
@@ -438,6 +438,29 @@ class ScreenTest {
     @Test @Config(qualifiers = "es-rMX-w384dp-h390dp-560dpi") fun autoMedia() = carShot("auto-3-media")
     @Test @Config(qualifiers = "en-rUS-w400dp-h340dp-night-560dpi") fun autoMediaHorizontal() = carShot("auto-4-media-horizontal")
 
+    @Test fun novedadesAlActualizar() {
+        start(); assertEquals("recién instalado no hay nada que contar", 0, a.sheets.childCount)
+        App.store.newsFrom = 22; c.pause().resume(); shot("novedades"); assertTrue(texts(a.sheets).any { it.text == "Modo auto, segunda vuelta" }); assertFalse(texts(a.sheets).any { it.text == "Una mano" })
+        c.newIntent(Intent()); assertEquals(0, a.sheets.childCount); c.pause().resume(); assertEquals("el botón de inicio no las da por vistas", 1, a.sheets.childCount)
+        tap("entendido"); assertEquals(0, App.store.newsFrom); c.pause().resume(); assertEquals(0, a.sheets.childCount)
+        App.store.newsFrom = 20; c.pause().resume(); shot("novedades-todas"); tap("modo auto →"); assertEquals(0, App.store.newsFrom); assertTrue(texts(a.sheets).any { it.text == "girar también el mapa" })
+    }
+
+    @Test fun autoGiraElTelefonoYLoDejaIgual() {
+        val app = RuntimeEnvironment.getApplication(); val cr = app.contentResolver
+        fun set(auto: Int, side: Int) { android.provider.Settings.System.putInt(cr, "accelerometer_rotation", auto); android.provider.Settings.System.putInt(cr, "user_rotation", side) }
+        fun now() = android.provider.Settings.System.getInt(cr, "accelerometer_rotation", 0) to android.provider.Settings.System.getInt(cr, "user_rotation", 0)
+        fun trip(turn: String): Pair<Int, Int> { App.store.carTurn = turn; Car.enter(app); val k = Robolectric.buildActivity(CarActivity::class.java).setup(); return now().also { k.pause().stop().destroy(); Car.leave() } }
+        fun allow(m: Int) = shadowOf(app.getSystemService(android.app.AppOpsManager::class.java)).setMode("android:write_settings", android.os.Process.myUid(), app.packageName, m)
+        set(0, 0); allow(android.app.AppOpsManager.MODE_ERRORED)
+        assertEquals("sin permiso no toca nada", 0 to 0, trip("horizontal"))
+        allow(android.app.AppOpsManager.MODE_ALLOWED)
+        assertEquals(0 to 1, trip("horizontal")); assertEquals("queda como estaba", 0 to 0, now())
+        assertEquals(1, trip("auto").first); assertEquals(0 to 0, now())
+        set(1, 0); assertEquals(0 to 0, trip("vertical")); assertEquals(1 to 0, now())
+        App.store.carTurn = "auto"
+    }
+
     @Test fun autoSeEnciendeConSuBluetooth() {
         start(); val app = RuntimeEnvironment.getApplication(); val sh = shadowOf(app)
         fun bt(act: String, at: String) = CarReceiver().onReceive(app, Intent(act).putExtra(android.bluetooth.BluetoothDevice.EXTRA_DEVICE, org.robolectric.shadows.ShadowBluetoothDevice.newInstance(at)))
@@ -455,9 +478,10 @@ class ScreenTest {
         bt(up, sync); assertFalse(Car.on); App.store.carLeft = System.currentTimeMillis() - 200_000; bt(up, sync); assertTrue(Car.on); Car.leave()
         // destinos
         val z = Robolectric.buildActivity(CarActivity::class.java).create().get(); while (sh.nextStartedActivity != null) Unit
-        App.store.carSplit = "dividida"; Car.navigate(z, "Av. Reforma 1, México"); sh.nextStartedActivity.let { assertEquals("google.navigation:q=Av.%20Reforma%201%2C%20M%C3%A9xico", it.dataString); assertTrue(it.flags and Intent.FLAG_ACTIVITY_LAUNCH_ADJACENT != 0) }
+        App.store.carSplit = "dividida"; Car.navigate(z, "Av. Reforma 1, México"); sh.nextStartedActivity.let { assertEquals("google.navigation:q=Av.%20Reforma%201,%20M%C3%A9xico&mode=d", it.dataString); assertTrue(it.flags and Intent.FLAG_ACTIVITY_LAUNCH_ADJACENT != 0) }
         App.store.carMap = "waze"; App.store.carSplit = "completa"; Car.navigate(z, "x"); sh.nextStartedActivity.let { assertEquals("com.waze", it.`package`); assertEquals(0, it.flags and Intent.FLAG_ACTIVITY_LAUNCH_ADJACENT) }
         App.store.carMap = "maps"; App.store.carSplit = "dividida"
+        App.store.carSpots = mapOf("Av. X" to "19.432608,-99.133209"); Car.navigate(z, "Av. X"); assertEquals("google.navigation:q=19.432608,-99.133209&mode=d", sh.nextStartedActivity.dataString)
         // ajustes
         a.openCar(); shot("auto-5-ajustes"); a.sheets.clear()
         sh.grantPermissions(android.Manifest.permission.BLUETOOTH_CONNECT); val ad = app.getSystemService(android.bluetooth.BluetoothManager::class.java).adapter

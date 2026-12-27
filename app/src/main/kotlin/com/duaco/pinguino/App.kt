@@ -7,7 +7,7 @@ import android.os.Looper
 
 class App : Application() {
     override fun onCreate() {
-        super.onCreate()
+        super.onCreate(); me = this
         store = Store(this); language = store.lang
         repo = Repo(this)
         casa = Casa(this)
@@ -19,6 +19,7 @@ class App : Application() {
 
     companion object {
         const val HOST_ID = 0x0D0A
+        lateinit var me: App
         lateinit var store: Store
         lateinit var repo: Repo
         lateinit var casa: Casa

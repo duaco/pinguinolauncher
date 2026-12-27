@@ -17,9 +17,11 @@ import android.media.session.PlaybackState
 import android.net.Uri
 import android.os.Bundle
 import android.os.SystemClock
+import android.provider.Settings
 import android.speech.RecognizerIntent
 import android.view.Gravity
 import android.view.KeyEvent
+import android.view.Surface
 import android.view.View
 import android.view.WindowInsets
 import android.view.WindowManager
@@ -31,7 +33,7 @@ import java.util.Calendar
 object Car {
     /** ¿Estamos en modo auto? Si Android cerró el launcher a medio camino, solo sigue si aún suena por Bluetooth. */
     var on: Boolean = false
-        get() { if (!read) { read = true; field = App.store.carOn == "sí" && onBluetooth(); if (!field) App.store.carOn = "no" }; return field }
+        get() { if (!read) { read = true; field = App.store.carOn == "sí" && onBluetooth(); if (!field) { App.store.carOn = "no"; Turn.release() } }; return field }
         private set(v) { read = true; field = v; App.store.carOn = if (v) "sí" else "no" }
     private var read = false
     internal var screen: WeakReference<CarActivity>? = null
@@ -43,14 +45,19 @@ object Car {
     fun show(c: Context, play: Boolean = false) {
         runCatching { c.startActivity(Intent(c, CarActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION).putExtra(PLAY, play)) }
     }
-    fun leave() { on = false; screen?.get()?.finishAndRemoveTask(); screen = null }
+    fun leave() { on = false; Turn.release(); screen?.get()?.finishAndRemoveTask(); screen = null }
 
     // ── destinos ──
     /** Abre el mapa; con destino, empieza a navegar. */
     fun navigate(a: Activity, to: String?) = unlocked(a) {
+        Turn.hold(a)
+        if (App.store.carSplit == "dividida" && App.store.turnTold == "no" && !Turn.can(a) && !Turn.free() && a.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE) {
+            App.store.turnTold = "sí"; App.repo.toast(tr("Para que el mapa no se ponga vertical: ajustes → modo auto → girar también el mapa", "To keep the map in landscape: settings → car mode → rotate the map too"))
+        }
+        val spot = to?.let { App.store.carSpots[it] }
         val waze = App.store.carMap == "waze"; val pkg = if (waze) "com.waze" else "com.google.android.apps.maps"
         val i = if (to == null) a.packageManager.getLaunchIntentForPackage(pkg)
-            else Intent(Intent.ACTION_VIEW, Uri.parse(if (waze) "https://waze.com/ul?navigate=yes&q=" + Uri.encode(to) else "google.navigation:q=" + Uri.encode(to))).setPackage(pkg)
+            else Intent(Intent.ACTION_VIEW, Uri.parse(if (waze) "https://waze.com/ul?navigate=yes&" + (spot?.let { "ll=$it" } ?: ("q=" + Uri.encode(to))) else "google.navigation:q=" + (spot ?: Uri.encode(to, ",")) + "&mode=d")).setPackage(pkg)
         val split = if (App.store.carSplit == "dividida") Intent.FLAG_ACTIVITY_LAUNCH_ADJACENT else 0
         if (i == null || runCatching { a.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or split)) }.isFailure)
             App.repo.toast(if (waze) tr("Waze no está instalado", "Waze isn't installed") else tr("Google Maps no está instalado", "Google Maps isn't installed"))
@@ -63,6 +70,36 @@ object Car {
     }
 
     const val PLAY = "play"
+}
+
+/**
+ * El giro de todo el teléfono mientras dura el modo auto. En pantalla dividida Android ignora lo que pide cada app y manda el ajuste
+ * del teléfono: con el giro bloqueado, el mapa vuelve a vertical. Con tu permiso se cambia ese ajuste y al salir queda como estaba.
+ */
+object Turn {
+    private const val AUTO = Settings.System.ACCELEROMETER_ROTATION; private const val SIDE = Settings.System.USER_ROTATION
+    private fun get(k: String) = Settings.System.getInt(App.me.contentResolver, k, 0)
+    private fun put(k: String, v: Int) { if (get(k) != v) Settings.System.putInt(App.me.contentResolver, k, v) }
+    fun can(c: Context) = Settings.System.canWrite(c)
+    /** ¿Ya gira solo? */
+    fun free() = get(AUTO) == 1
+
+    fun hold(a: Activity) {
+        if (!Car.on || !can(a)) return
+        if (App.store.turnWas.isEmpty()) App.store.turnWas = "${get(AUTO)},${get(SIDE)}"
+        val sides = setOf(Surface.ROTATION_90, Surface.ROTATION_270)
+        runCatching { when (App.store.carTurn) {
+            "auto" -> put(AUTO, 1)
+            "vertical" -> { put(SIDE, Surface.ROTATION_0); put(AUTO, 0) }
+            // de qué lado quedó acostado el teléfono: el que ya se ve, o el último
+            else -> { put(SIDE, a.getSystemService(android.hardware.display.DisplayManager::class.java).getDisplay(0)?.rotation?.takeIf { it in sides } ?: get(SIDE).takeIf { it in sides } ?: Surface.ROTATION_90); put(AUTO, 0) }
+        } }
+    }
+    fun release() {
+        val was = App.store.turnWas.split(','); if (was.size != 2) return
+        App.store.turnWas = ""
+        runCatching { put(SIDE, was[1].toInt()); put(AUTO, was[0].toInt()) }
+    }
 }
 
 /** Conexión y desconexión de Bluetooth. Solo le importan los autos que elegiste. */
@@ -105,7 +142,7 @@ class CarActivity : Activity() {
         i.removeExtra(Car.PLAY)
         App.main.postDelayed({ if (Car.on && signals.media()?.playing != true) key(KeyEvent.KEYCODE_MEDIA_PLAY) }, 4000) // el auto tarda en abrir su canal de audio
     }
-    override fun onResume() { super.onResume(); if (!Car.on) return finishAndRemoveTask(); App.main.removeCallbacks(tick); tick.run(); NotifService.listener = ::refresh }
+    override fun onResume() { super.onResume(); if (!Car.on) return finishAndRemoveTask(); Turn.hold(this); App.main.removeCallbacks(tick); tick.run(); NotifService.listener = ::refresh }
     override fun onStop() { super.onStop(); App.main.removeCallbacks(tick) }
     override fun onPause() { super.onPause(); NotifService.listener = null }
     override fun onConfigurationChanged(c: Configuration) { super.onConfigurationChanged(c); build(); refresh() }

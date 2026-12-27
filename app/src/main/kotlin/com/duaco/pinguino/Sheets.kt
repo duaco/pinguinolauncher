@@ -20,7 +20,8 @@ class Sheets(private val ui: Ui) : FrameLayout(ui.ctx) {
     var insetTop = 0; var insetBottom = 0
     fun insets(top: Int, bottom: Int) { insetTop = top; insetBottom = bottom; for (i in 0 until childCount) (getChildAt(i).tag as? () -> Unit)?.invoke() }
 
-    fun back(): Boolean { if (childCount == 0) return false; val v = getChildAt(childCount - 1); hideKeys(); removeView(v); return true }
+    fun back(): Boolean { if (childCount == 0) return false; val v = getChildAt(childCount - 1); hideKeys(); removeView(v); if (v === newsBox) { newsBox = null; newsSeen() }; return true }
+    private var newsBox: View? = null; private var newsSeen = {}
     fun clear() { if (childCount > 0) { hideKeys(); removeAllViews() } }
     private fun hideKeys() = context.getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(windowToken, 0)
 
@@ -79,6 +80,27 @@ class Sheets(private val ui: Ui) : FrameLayout(ui.ctx) {
         sheet = bottom(ScrollView(context).apply { isVerticalScrollBarEnabled = false; addView(col) }, from)
         // las opciones se imprimen una tras otra
         if (from != null) for (i in 0 until col.childCount) col.getChildAt(i).run { alpha = 0f; translationX = ui.dp(-14f); animate().alpha(1f).translationX(0f).setStartDelay(90L + i * 26).setDuration(150).start() }
+    }
+
+    /** Las novedades. Solo cuentan como vistas si las cierras tú: el botón de inicio, no. */
+    fun news(title: String, items: List<News>, seen: () -> Unit, car: () -> Unit) {
+        val soft = Ui.mix(ui.t.ink, ui.t.bg, .75f)
+        val col = ui.col().apply { setPadding(ui.dp(24), ui.dp(22), ui.dp(24), ui.dp(8)) }
+        val top = ui.row(ui.label(title, Ui.mix(ui.t.ink, ui.t.bg, .6f)).apply { layoutParams = lp(0, WRAP, 1f) }, object : View(context) {
+            private val px = ui.dp(2.4f); private val w = ui.paint(ui.t.bg); private val o = ui.paint(ui.t.accent); private val k = ui.paint(ui.t.ink)
+            override fun onDraw(c: android.graphics.Canvas) = Penguin.draw(c, Penguin.hop, 0f, height - px * Penguin.hop.size, px, w, k, o)
+        }.apply { layoutParams = lp(ui.dp(26), ui.dp(34)) })
+        col.addView(top, lp(MATCH, WRAP))
+        for (n in items) {
+            col.addView(ui.tv(n.title, 22f, ui.t.bg, ui.pixel).apply { maxLines = 3 }, lp(MATCH, WRAP, t = ui.dp(12)))
+            for (l in n.lines) col.addView(ui.row(ui.tv("+", 15f, ui.t.accent, ui.pixel).apply { layoutParams = lp(ui.dp(20), MATCH) },
+                ui.tv(l, 15f, soft).apply { maxLines = 8; layoutParams = lp(0, WRAP, 1f) }), lp(MATCH, WRAP, t = ui.dp(8)))
+        }
+        fun button(s: String, hot: Boolean, go: () -> Unit) = ui.tv(s, 17f, if (hot) ui.t.accent else ui.t.bg, ui.pixel).apply { minHeight = ui.dp(56); gravity = Gravity.CENTER_VERTICAL; setOnClickListener { ui.tick(it); go() } }
+        val foot = ui.row(button(tr("entendido", "got it"), true) { back() }.apply { layoutParams = lp(0, WRAP, 1f) }).apply { setPadding(ui.dp(24), 0, ui.dp(24), ui.dp(8)) }
+        if (items.any { it.car }) foot.addView(button(tr("modo auto →", "car mode →"), false) { back(); car() })
+        newsSeen = seen
+        newsBox = bottom(ui.col().apply { addView(ScrollView(context).apply { isVerticalScrollBarEnabled = false; addView(col) }, lp(MATCH, WRAP, 1f)); addView(foot, lp(MATCH, WRAP)) })
     }
 
     fun ask(title: String, initial: String, kind: Int = 0, done: (String) -> Unit) {

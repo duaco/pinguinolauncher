@@ -68,7 +68,7 @@ class HomeActivity : Activity(), Shell, Desk {
         build()
         App.repo.listen(appsChanged)
         val v = App.store.lastVersion; App.store.lastVersion = BuildConfig.VERSION_CODE
-        if (v in 1 until BuildConfig.VERSION_CODE) App.repo.toast(tr("Pingüino actualizado a ${BuildConfig.VERSION_NAME}", "Pingüino updated to ${BuildConfig.VERSION_NAME}"))
+        if (v in 1 until BuildConfig.VERSION_CODE) if (News.after(v).isNotEmpty()) { if (App.store.newsFrom == 0) App.store.newsFrom = v } else App.repo.toast(tr("Pingüino actualizado a ${BuildConfig.VERSION_NAME}", "Pingüino updated to ${BuildConfig.VERSION_NAME}"))
     }
 
     @SuppressLint("ClickableViewAccessibility")
@@ -167,6 +167,8 @@ class HomeActivity : Activity(), Shell, Desk {
         paintBars(window, ui.t)
         refresh()
         App.updates.resumed(this); App.updates.daily { home.refresh() }
+        redrawCar?.invoke() // vuelves de dar un permiso
+        if (App.store.newsFrom > 0 && !Car.on && sheets.childCount == 0) showNews(App.store.newsFrom)
     }
     override fun onPause() { super.onPause(); NotifService.listener = null; unregisterReceiver(minute); home.removeCallbacks(second) }
     override fun onDestroy() { App.repo.unlisten(appsChanged); super.onDestroy() }
@@ -396,7 +398,22 @@ class HomeActivity : Activity(), Shell, Desk {
         ui.tv(value, 13f, if (hot) ui.t.accent else ui.t.dim, ui.pixel).apply { maxWidth = ui.dp(170) }).apply { minimumHeight = ui.dp(48); setOnClickListener { ui.tick(it); click() } }, lp(MATCH, WRAP))
 
     // ── modo auto ──
-    fun openCar() = sheets.page(tr("Modo auto", "Car mode")) { c, redraw -> carSettings(c, redraw) }
+    fun showNews(from: Int) = sheets.news(tr("novedades", "what's new") + " · " + BuildConfig.VERSION_NAME, News.after(from), { App.store.newsFrom = 0 }) { openCar() }
+    private var redrawCar: (() -> Unit)? = null
+    fun openCar() = sheets.page(tr("Modo auto", "Car mode"), { redrawCar = null }) { c, redraw -> redrawCar = redraw; carSettings(c, redraw) }
+    /** Busca la dirección y te deja elegir el punto exacto; sin red o sin resultados, se queda como la escribiste. */
+    private fun place(text: String, done: (String) -> Unit) {
+        val t = text.trim()
+        if (t.isEmpty() || !android.location.Geocoder.isPresent()) return done(t)
+        App.repo.toast(tr("Buscando…", "Looking it up…"))
+        App.repo.io.execute {
+            @Suppress("DEPRECATION") // la variante con aviso exige Android 13
+            val hits = runCatching { android.location.Geocoder(this, uiLocale).getFromLocationName(t, 5) }.getOrNull().orEmpty().filter { it.hasLatitude() && it.getAddressLine(0) != null }.distinctBy { it.getAddressLine(0) }
+            runOnUiThread { if (!isDestroyed) if (hits.isEmpty()) done(t) else sheets.menu(tr("¿cuál es?", "which one?"), hits.map { h -> Sheets.Item(h.getAddressLine(0)) {
+                App.store.carSpots += h.getAddressLine(0) to "%.6f,%.6f".format(java.util.Locale.US, h.latitude, h.longitude); done(h.getAddressLine(0))
+            } } + Sheets.Item(tr("como lo escribí", "as I typed it"), t) { App.store.carSpots -= t; done(t) }) }
+        }
+    }
     private fun carSettings(c: LinearLayout, redraw: () -> Unit) {
         val s = App.store
         fun head(t: String) = c.addView(ui.label(t, ui.t.accent), lp(MATCH, WRAP, t = ui.dp(20), b = ui.dp(4)))
@@ -417,12 +434,15 @@ class HomeActivity : Activity(), Shell, Desk {
             say(tr("actívalo si no aparece solo cuando estás en otra app.", "turn it on if it doesn't show up by itself while you're in another app."))
         }
         head(tr("mapa", "map"))
+        val turns = Settings.System.canWrite(this)
+        link(c, tr("girar también el mapa", "rotate the map too"), if (turns) on else off, !turns) { runCatching { startActivity(Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, Uri.parse("package:$packageName"))) } }
+        say(tr("con el giro del teléfono bloqueado, Android pone vertical la pantalla dividida. al salir del auto, tu ajuste queda como estaba.", "with rotation locked, Android turns split screen to portrait. your setting is restored when you leave the car."))
         choice(c, tr("app", "app"), s.carMap, listOf("maps", "waze")) { s.carMap = it; redraw() }
         choice(c, tr("pantalla", "screen"), s.carSplit, listOf("dividida", "completa")) { s.carSplit = it; redraw() }
         say(tr("dividida: el mapa en una mitad y la música en la otra.", "split: the map on one half, music on the other."))
-        s.carPlaces.forEachIndexed { i, (n, q) -> link(c, shown(n), q.ifEmpty { tr("agregar", "add") }) { sheets.ask(tr("Dirección o lugar (vacío = quitar)", "Address or place (empty = remove)"), q) { v ->
-            s.carPlaces = s.carPlaces.toMutableList().apply { if (v.isBlank() && i > 1) removeAt(i) else this[i] = n to v.trim() }; redraw() } } }
-        if (s.carPlaces.size < 4) link(c, tr("otro destino", "another place"), "+") { sheets.ask(tr("Nombre corto", "Short name"), "") { n -> if (n.isNotBlank()) sheets.ask(tr("Dirección o lugar", "Address or place"), "") { q -> if (q.isNotBlank()) s.carPlaces += n.trim() to q.trim(); redraw() } } }
+        s.carPlaces.forEachIndexed { i, (n, q) -> link(c, shown(n), q.ifEmpty { tr("agregar", "add") }) { sheets.ask(tr("Dirección o lugar (vacío = quitar)", "Address or place (empty = remove)"), q) { typed -> place(typed) { v ->
+            s.carPlaces = s.carPlaces.toMutableList().apply { if (v.isBlank() && i > 1) removeAt(i) else this[i] = n to v }; redraw() } } } }
+        if (s.carPlaces.size < 4) link(c, tr("otro destino", "another place"), "+") { sheets.ask(tr("Nombre corto", "Short name"), "") { n -> if (n.isNotBlank()) sheets.ask(tr("Dirección o lugar", "Address or place"), "") { typed -> place(typed) { q -> if (q.isNotBlank()) s.carPlaces += n.trim() to q; redraw() } } } }
         head(tr("música", "music"))
         link(c, tr("app", "app"), App.repo.all.firstOrNull { it.pkg == s.carMusic }?.label ?: tr("la última que sonó", "last one played")) { pickMusic(redraw) }
         choice(c, tr("tocar al conectar", "play on connect"), s.carPlay, listOf("sí", "no")) { s.carPlay = it; redraw() }
@@ -495,6 +515,7 @@ class HomeActivity : Activity(), Shell, Desk {
         head("pingüino launcher")
         App.updates.found.let { r -> line(tr("verificar versión", "check version"), if (r != null) tr("hay ${r.name}", "${r.name} available") else BuildConfig.VERSION_NAME, r != null) { update() } }
         pick(tr("verificar cada día", "check daily"), s.autoUpdate, listOf("sí", "no")) { s.autoUpdate = it }
+        line(tr("novedades", "what's new"), "→") { showNews(0) }
         line(tr("ayuda y comandos", "help and commands"), "→") { showHelp() }
         c.addView(ui.tv(Wisdom.creedOfDay(), 13f, ui.t.dim).apply { maxLines = 3 }, lp(MATCH, WRAP, t = ui.dp(10)))
     }

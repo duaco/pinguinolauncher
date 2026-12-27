@@ -32,6 +32,8 @@ class Store(ctx: Context) {
     /** Versión que dijiste "ahora no": ya no se anuncia en el inicio. */
     var updateSkipped get() = str("updateSkipped", "0").toInt(); set(v) = put("updateSkipped", v.toString())
     var lastVersion get() = str("lastVersion", "0").toInt(); set(v) = put("lastVersion", v.toString())
+    /** Versión desde la que se actualizó, mientras no hayas visto las novedades. 0 = nada que contar. */
+    var newsFrom get() = str("newsFrom", "0").toInt(); set(v) = put("newsFrom", v.toString())
     var habit get() = str("habit", tr("moverme", "move")); set(v) = put("habit", v)
     var focusUntil get() = str("focusUntil", "0").toLong(); set(v) = put("focusUntil", v.toString())
 
@@ -50,6 +52,13 @@ class Store(ctx: Context) {
     var carSplit get() = str("carSplit", "dividida"); set(v) = put("carSplit", v)
     var carPlay get() = str("carPlay", "no"); set(v) = put("carPlay", v)
     var carMusic get() = str("carMusic", ""); set(v) = put("carMusic", v)
+    /** Cómo estaba el giro del teléfono antes del modo auto ("automático,posición"), para dejarlo igual al salir. */
+    var turnWas get() = str("turnWas", ""); set(v) = put("turnWas", v)
+    var turnTold get() = str("turnTold", "no"); set(v) = put("turnTold", v)
+    /** dirección elegida → "latitud,longitud": con el punto exacto el mapa no tiene que preguntar cuál es */
+    var carSpots: Map<String, String>
+        get() = JSONObject(str("carSpots", "{}")).let { o -> o.keys().asSequence().associateWith { o.getString(it) } }
+        set(v) = put("carSpots", JSONObject(v).toString())
     /** nombre → dirección */
     var carPlaces: List<Pair<String, String>>
         get() = JSONArray(str("carPlaces", """[["casa",""],["trabajo",""]]""")).let { a -> List(a.length()) { i -> a.getJSONArray(i).let { it.getString(0) to it.getString(1) } } }
@@ -134,7 +143,7 @@ class Store(ctx: Context) {
     private companion object {
         const val DEFAULT_PANEL = """[{"t":"m","id":"calendario"},{"t":"m","id":"casa"},{"t":"m","id":"nido"},{"t":"m","id":"luna","half":true},{"t":"m","id":"sistema","half":true},{"t":"m","id":"memo"},{"t":"m","id":"bitacora"},{"t":"m","id":"colonia"}]"""
         val PORTABLE = setOf("themeDay", "themeNight", "font", "size", "clock", "ai", "lang", "swipeKeys", "icons", "doubleTap", "penguin", "haptics", "autoLaunch", "autoUpdate",
-            "habit", "favs", "hidden", "names", "use", "notes", "habitDays", "panel", "carTurn", "carAwake", "carLock", "carMap", "carSplit", "carPlay", "carMusic", "carPlaces") + Hand.base.keys
+            "habit", "favs", "hidden", "names", "use", "notes", "habitDays", "panel", "carTurn", "carAwake", "carLock", "carMap", "carSplit", "carPlay", "carMusic", "carPlaces", "carSpots") + Hand.base.keys
     }
 }
 

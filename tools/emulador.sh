@@ -46,6 +46,8 @@ for i in 1 2 3 4 5 6 7 8 9 10; do [ "$(version)" = "$NEW" ] && break; sleep 2; d
 kill $WEB; sleep 6; shot 1d-actualizada 0
 sh_ dumpsys activity activities | grep -m1 -E 'topResumedActivity|mResumedActivity' | grep -q $PKG && ok "vuelve al inicio tras actualizarse" || echo " aviso Android dejó otro launcher tras actualizar"
 sh_ input keyevent KEYCODE_HOME; sleep 3; arriba && ok "sigue siendo el predeterminado" || bad "dejó de ser el predeterminado"
+dump | grep -q "text=\"what's new" || dump | grep -qi "what's new" && ok "cuenta las novedades" || bad "no muestra las novedades"; shot 1e-novedades 0
+tap '^got it$'; sh_ input keyevent KEYCODE_HOME; sleep 2; dump | grep -qi "got it" && bad "las novedades vuelven a salir" || ok "las novedades salen una vez"
 
 # el dial, en un solo gesto: bajar → sintonizar → subir → soltar
 B=$(dump | grep -o 'content-desc="App dial[^>]*' | grep -o 'bounds="[^"]*"' | grep -oE '[0-9]+' | tr '\n' ' '); echo "dial: $B"
@@ -117,6 +119,22 @@ sh_ input keyevent KEYCODE_HOME; sleep 4; auto && ok "auto: inicio regresa a la 
 bt DISCONNECTED 3; sh_ input keyevent KEYCODE_SLEEP; sleep 3; bt CONNECTED; sh_ dumpsys power | grep -q 'mWakefulness=Awake' && ok "auto: enciende la pantalla" || bad "auto: no encendió la pantalla"; shot 19-auto-dormido 0
 sh_ input keyevent KEYCODE_WAKEUP; sh_ wm dismiss-keyguard; tap '^exit ×'; sleep 3; auto && bad "auto: salir no sale" || ok "auto: salir vuelve al inicio"
 bt DISCONNECTED 2
+
+# con el giro del teléfono bloqueado en vertical y el modo auto en horizontal
+giro() { sh_ dumpsys display | grep -m1 -oE 'mCurrentOrientation=[0-9]' | cut -d= -f2; }
+ajuste() { echo "$(sh_ settings get system accelerometer_rotation),$(sh_ settings get system user_rotation)"; }
+MAPS=com.google.android.apps.maps; sh_ am force-stop $MAPS
+for p in ACCESS_FINE_LOCATION ACCESS_COARSE_LOCATION POST_NOTIFICATIONS; do sh_ pm grant $MAPS android.permission.$p; done
+sh_ cmd location set-location-enabled true; adb emu geo fix -122.4783 37.7955 >/dev/null
+sh_ settings put system accelerometer_rotation 0; sh_ settings put system user_rotation 0
+sh_ "sed 's#</map>#<string name=\"carTurn\">horizontal</string><string name=\"carLeft\">0</string></map>#; s#<string name=\"carLeft\">[1-9][0-9]*</string>##' $X > /data/local/tmp/p.xml; cat /data/local/tmp/p.xml > $X; kill -9 \$(pidof $PKG)"
+sh_ input keyevent KEYCODE_HOME; sleep 5; sh_ appops set $PKG WRITE_SETTINGS deny
+bt CONNECTED; tap '^map$'; sleep 10; echo " dato  sin permiso, al abrir el mapa el giro queda en $(giro) (0 = vertical)"; shot 20-giro-sin 0
+tap '^skip$'; bt DISCONNECTED; sh_ appops set $PKG WRITE_SETTINGS allow; sh_ input keyevent KEYCODE_HOME; sleep 3
+bt CONNECTED; tap '^map$'; sleep 10; G=$(giro); case "$G" in 1|3) ok "auto: el mapa se queda en horizontal";; *) bad "auto: el mapa giró a $G";; esac; shot 21-giro-con 0
+tap '^home$'; for i in 1 2 3; do sleep 8; shot 22-navega-$i 0; done
+sh_ dumpsys activity services $MAPS | grep -E 'ServiceRecord|isForeground=true' | grep -i -B1 'isForeground=true' | cut -c1-160 | sed 's/^/ dato  /'
+bt DISCONNECTED 4; [ "$(ajuste)" = "0,0" ] && ok "auto: el giro queda como estaba" || bad "auto: el giro quedó en $(ajuste)"; sh_ am force-stop $MAPS
 
 sh_ am force-stop $PKG; sleep 5; echo "arranque: $(adb logcat -d | grep -oE "Displayed $PKG.*" | tail -1)"
 sh_ dumpsys meminfo $PKG | grep -E 'TOTAL PSS|TOTAL:' | head -1
