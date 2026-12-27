@@ -9,10 +9,10 @@ dump() { sh_ uiautomator dump /sdcard/u.xml >/dev/null 2>&1; adb exec-out cat /s
 tap() { # toca el primer nodo cuyo texto o descripción coincide
   local c; c=$(dump | python3 -c '
 import re,sys
-for n in re.findall(r"<node [^>]*>", sys.stdin.read()):
-    t=re.search(r" text=\"([^\"]*)\"",n)[1]; d=re.search(r"content-desc=\"([^\"]*)\"",n)[1]
-    if re.search(sys.argv[1], t+"\n"+d, re.I):
-        a,b,c,e=map(int,re.search(r"bounds=\"\[(\d+),(\d+)\]\[(\d+),(\d+)\]",n).groups()); print((a+c)//2,(b+e)//2); break' "$1")
+from xml.etree import ElementTree as T
+for n in T.fromstring(sys.stdin.read().strip()).iter("node"):
+    if re.search(sys.argv[1], n.get("text","")+"\n"+n.get("content-desc",""), re.I):
+        a,b,c,e=map(int,re.findall(r"\d+",n.get("bounds"))); print((a+c)//2,(b+e)//2); break' "$1")
   if [ -n "$c" ]; then sh_ input tap $c; sleep 1; else bad "no encuentro '$1'"; fi; }
 
 # 1080×2340 a 480 dpi = Galaxy S23
@@ -132,6 +132,7 @@ sh_ input keyevent KEYCODE_HOME; sleep 5; sh_ appops set $PKG WRITE_SETTINGS den
 bt CONNECTED; tap '^map$'; sleep 10; echo " dato  sin permiso, al abrir el mapa el giro queda en $(giro) (0 = vertical)"; shot 20-giro-sin 0
 tap '^skip$'; bt DISCONNECTED; sh_ appops set $PKG WRITE_SETTINGS allow; sh_ input keyevent KEYCODE_HOME; sleep 3
 bt CONNECTED; tap '^map$'; sleep 10; G=$(giro); case "$G" in 1|3) ok "auto: el mapa se queda en horizontal";; *) bad "auto: el mapa giró a $G";; esac; shot 21-giro-con 0
+[ "$(ajuste)" = "0,0" ] && bad "auto: no cambió el ajuste de giro" || ok "auto: ajuste de giro durante el viaje: $(ajuste)"
 tap '^home$'; for i in 1 2 3; do sleep 8; shot 22-navega-$i 0; done
 sh_ dumpsys activity services $MAPS | grep -E 'ServiceRecord|isForeground=true' | grep -i -B1 'isForeground=true' | cut -c1-160 | sed 's/^/ dato  /'
 bt DISCONNECTED 4; [ "$(ajuste)" = "0,0" ] && ok "auto: el giro queda como estaba" || bad "auto: el giro quedó en $(ajuste)"; sh_ am force-stop $MAPS

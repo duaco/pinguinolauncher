@@ -436,6 +436,7 @@ class ScreenTest {
     @Test fun autoVertical() = carShot("auto-1-vertical")
     @Test @Config(qualifiers = "es-rMX-w824dp-h384dp-land-night-560dpi") fun autoHorizontal() = carShot("auto-2-horizontal")
     @Test @Config(qualifiers = "es-rMX-w384dp-h390dp-560dpi") fun autoMedia() = carShot("auto-3-media")
+    @Test @Config(qualifiers = "es-rMX-w380dp-h305dp-night-560dpi") fun autoMediaBaja() = carShot("auto-7-media-baja")
     @Test @Config(qualifiers = "en-rUS-w400dp-h340dp-night-560dpi") fun autoMediaHorizontal() = carShot("auto-4-media-horizontal")
 
     @Test fun novedadesAlActualizar() {

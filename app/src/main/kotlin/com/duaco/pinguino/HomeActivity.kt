@@ -436,7 +436,7 @@ class HomeActivity : Activity(), Shell, Desk {
         head(tr("mapa", "map"))
         val turns = Settings.System.canWrite(this)
         link(c, tr("girar también el mapa", "rotate the map too"), if (turns) on else off, !turns) { runCatching { startActivity(Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, Uri.parse("package:$packageName"))) } }
-        say(tr("con el giro del teléfono bloqueado, Android pone vertical la pantalla dividida. al salir del auto, tu ajuste queda como estaba.", "with rotation locked, Android turns split screen to portrait. your setting is restored when you leave the car."))
+        say(tr("con el giro bloqueado, algunos teléfonos ponen vertical la pantalla dividida. al salir del auto, tu ajuste queda como estaba.", "with rotation locked, some phones turn split screen to portrait. your setting is restored when you leave the car."))
         choice(c, tr("app", "app"), s.carMap, listOf("maps", "waze")) { s.carMap = it; redraw() }
         choice(c, tr("pantalla", "screen"), s.carSplit, listOf("dividida", "completa")) { s.carSplit = it; redraw() }
         say(tr("dividida: el mapa en una mitad y la música en la otra.", "split: the map on one half, music on the other."))

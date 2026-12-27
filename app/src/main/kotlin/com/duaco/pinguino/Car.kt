@@ -73,8 +73,8 @@ object Car {
 }
 
 /**
- * El giro de todo el teléfono mientras dura el modo auto. En pantalla dividida Android ignora lo que pide cada app y manda el ajuste
- * del teléfono: con el giro bloqueado, el mapa vuelve a vertical. Con tu permiso se cambia ese ajuste y al salir queda como estaba.
+ * El giro de todo el teléfono mientras dura el modo auto. En pantalla dividida algunos teléfonos (Samsung) ignoran lo que pide cada app
+ * y manda el ajuste: con el giro bloqueado, el mapa vuelve a vertical. Con tu permiso se cambia ese ajuste y al salir queda como estaba.
  */
 object Turn {
     private const val AUTO = Settings.System.ACCELEROMETER_ROTATION; private const val SIDE = Settings.System.USER_ROTATION
@@ -199,10 +199,10 @@ class CarActivity : Activity() {
     private fun build() {
         ui = Ui(this, currentTheme(this)); clock = null; time = null
         val w = resources.configuration.screenWidthDp; val h = resources.configuration.screenHeightDp
-        val wide = w > h * 1.1f && w >= 480; val half = !wide && h < 480
+        val wide = w > h * 1.1f && w >= 480; val half = !wide && h < 480; val low = half && h < 330 // teléfono acostado y pantalla dividida
         val gap = ui.dp(10)
         fun block(s: String, on: Boolean = false, size: Float = 18f, go: () -> Unit) = ui.tv(s, size, if (on) ui.t.bg else ui.t.ink, ui.pixel).apply {
-            background = ui.box(if (on) ui.t.ink else ui.t.panel, 16f); gravity = Gravity.CENTER; setPadding(ui.dp(8), 0, ui.dp(8), 0); setOnClickListener { ui.tick(it, true); go() }
+            background = ui.box(if (on) ui.t.ink else ui.t.panel, 16f); gravity = Gravity.CENTER; setPadding(ui.dp(4), 0, ui.dp(4), 0); setOnClickListener { ui.tick(it, true); go() }
         }
         fun line(vararg v: View) = ui.row().apply { v.forEachIndexed { i, x -> addView(x, lp(0, MATCH, 1f, l = if (i == 0) 0 else gap)) } }
 
@@ -216,11 +216,11 @@ class CarActivity : Activity() {
         val prev = Glyph(ui, Glyph.PREV).apply { contentDescription = tr("anterior", "previous"); setOnClickListener { ui.tick(it, true); control(KeyEvent.KEYCODE_MEDIA_PREVIOUS) } }
         val next = Glyph(ui, Glyph.NEXT).apply { contentDescription = tr("siguiente", "next"); setOnClickListener { ui.tick(it, true); control(KeyEvent.KEYCODE_MEDIA_NEXT) } }
         val music = ui.col().apply {
-            background = ui.box(ui.t.panel, 20f); val p = ui.dp(if (half) 14 else 18); setPadding(p, p, p, p)
-            addView(title, lp(MATCH, WRAP)); addView(artist, lp(MATCH, WRAP, t = ui.dp(6))); addView(View(context), lp(MATCH, 0, .2f))
-            addView(road, lp(MATCH, ui.dp(if (half) 46 else 58), b = ui.dp(12))); addView(line(prev, play, next), lp(MATCH, 0, 1f))
+            background = ui.box(ui.t.panel, 20f); val p = ui.dp(if (low) 10 else if (half) 14 else 18); setPadding(p, p, p, p)
+            addView(title, lp(MATCH, WRAP)); if (!low) addView(artist, lp(MATCH, WRAP, t = ui.dp(6))); addView(View(context), lp(MATCH, 0, .2f))
+            addView(road, lp(MATCH, ui.dp(if (low) 36 else if (half) 46 else 58), b = ui.dp(if (low) 8 else 12))); addView(line(prev, play, next), lp(MATCH, 0, 1f))
         }
-        val where = block(tr("¿a dónde?", "where to?"), true, 24f, ::askWhere).apply { contentDescription = tr("Decir un destino", "Say a destination") }
+        val where = block(tr("¿a dónde?", "where to?"), true, if (low) 15f else 24f, ::askWhere).apply { contentDescription = tr("Decir un destino", "Say a destination") }
         val places = App.store.carPlaces.filter { it.second.isNotBlank() }.take(4).map { (n, q) -> block(shown(n), size = 17f) { Car.navigate(this, q) } }
         val apps = line(block(tr("mapa", "map")) { Car.navigate(this, null) }, block(tr("llamar", "call")) { Car.unlocked(this) { runCatching { startActivity(Intent(Intent.ACTION_DIAL)) } } }, block(tr("música", "music"), go = ::openMusic))
 
@@ -230,7 +230,7 @@ class CarActivity : Activity() {
         }
         fun face() = ClockView(ui, App.store.clock).also { clock = it }
         when {
-            half -> { root.addView(music, lp(MATCH, 0, 1f)); if (h >= 330) root.addView(line(where, *places.take(1).toTypedArray()), lp(MATCH, ui.dp(58), t = gap)) }
+            half -> { root.addView(music, lp(MATCH, 0, 1f)); root.addView(line(where, *places.take(if (low) 2 else 1).toTypedArray()), lp(MATCH, ui.dp(if (low) 52 else 58), t = if (low) ui.dp(8) else gap)) }
             wide -> root.addView(ui.row(
                 ui.col().apply {
                     addView(face(), lp(MATCH, 0, 1.2f, b = gap)); addView(where, lp(MATCH, 0, 1.1f, b = gap))
