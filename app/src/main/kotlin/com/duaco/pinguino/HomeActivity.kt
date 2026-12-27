@@ -155,9 +155,10 @@ class HomeActivity : Activity(), Shell, Desk {
     // ── ciclo de vida: con la pantalla apagada no corre nada ──
     override fun onStart() { super.onStart(); App.host.startListening(); if (panelStale || shownPanel != App.store.panel) loadPanel() }
     private var shownPanel: List<Store.Item>? = null
-    override fun onStop() { super.onStop(); App.store.onTop = "no"; runCatching { App.host.stopListening() } }
+    override fun onStop() { super.onStop(); runCatching { App.host.stopListening() } }
     override fun onResume() {
-        super.onResume(); App.store.onTop = "sí"
+        super.onResume()
+        if (Car.on) Car.show(this) // en el auto, el botón de inicio trae la pantalla del auto
         NotifService.listener = { home.refreshFavs(); home.refreshMusic() }
         registerReceiver(minute, IntentFilter().apply {
             addAction(Intent.ACTION_TIME_TICK); addAction(Intent.ACTION_TIME_CHANGED); addAction(Intent.ACTION_TIMEZONE_CHANGED)
@@ -310,6 +311,7 @@ class HomeActivity : Activity(), Shell, Desk {
         Sheets.Item(tr("ver cambios", "see changes"), "github") { runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/duaco/pinguinolauncher/commits"))) } },
         Sheets.Item(tr("ahora no", "not now")) { App.store.updateSkipped = r.code; home.refresh() }))
     override fun chance(coin: Boolean) { drawer.stay = true; drawer.hideKeys(); sheets.stage(Chance(ui, coin)) }
+    override fun car() { App.store.carNow = ""; Car.enter(this) }
     override fun showHidden() { drawer.showHidden() }
     override fun toggleTorch() {
         runCatching {
@@ -389,11 +391,55 @@ class HomeActivity : Activity(), Shell, Desk {
         c.addView(ui.tv(tr("toda la fila responde al toque, así que el texto puede quedar del lado que tu pulgar no tapa.", "the whole row responds to touch, so text can sit on the side your thumb doesn't cover."), 13f, ui.t.dim).apply { maxLines = 4 }, lp(MATCH, WRAP, t = ui.dp(14)))
     }
 
+    private fun link(c: LinearLayout, name: String, value: String, hot: Boolean = false, click: () -> Unit) = c.addView(ui.row(
+        ui.tv(name, 17f).apply { layoutParams = lp(0, WRAP, 1f) },
+        ui.tv(value, 13f, if (hot) ui.t.accent else ui.t.dim, ui.pixel).apply { maxWidth = ui.dp(170) }).apply { minimumHeight = ui.dp(48); setOnClickListener { ui.tick(it); click() } }, lp(MATCH, WRAP))
+
+    // ── modo auto ──
+    fun openCar() = sheets.page(tr("Modo auto", "Car mode")) { c, redraw -> carSettings(c, redraw) }
+    private fun carSettings(c: LinearLayout, redraw: () -> Unit) {
+        val s = App.store
+        fun head(t: String) = c.addView(ui.label(t, ui.t.accent), lp(MATCH, WRAP, t = ui.dp(20), b = ui.dp(4)))
+        fun say(t: String) = c.addView(ui.tv(t, 13f, ui.t.dim).apply { maxLines = 5 }, lp(MATCH, WRAP, t = ui.dp(6), b = ui.dp(6)))
+        val on = tr("activo", "on"); val off = tr("activar", "turn on")
+        link(c, tr("probarlo ahora", "try it now"), "/${tr("auto", "car")} →") { car() }
+        head(tr("se enciende con", "turns on with"))
+        if (checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            link(c, tr("ver tus bluetooth", "see your bluetooth devices"), off, true) { requestPermissions(arrayOf(Manifest.permission.BLUETOOTH_CONNECT), REQ_BT) }
+        } else {
+            @SuppressLint("MissingPermission")
+            val paired = runCatching { getSystemService(android.bluetooth.BluetoothManager::class.java).adapter.bondedDevices.map { Triple(it.address, it.alias ?: it.name ?: it.address, it.bluetoothClass?.deviceClass in CAR_KINDS) } }.getOrDefault(emptyList())
+            for ((at, name, _) in paired.sortedWith(compareBy({ it.first !in s.carDevices }, { !it.third }, { normalize(it.second) })))
+                choice(c, name, if (at in s.carDevices) "sí" else "no", listOf("sí", "no")) { s.carDevices = if (it == "sí") s.carDevices + (at to name) else s.carDevices - at; redraw() }
+            link(c, if (paired.isEmpty()) tr("empareja tu auto", "pair your car") else tr("emparejar otro", "pair another"), "bluetooth →", paired.isEmpty()) { runCatching { startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS)) } }
+            val over = Settings.canDrawOverlays(this)
+            link(c, tr("sobre otras apps", "over other apps"), if (over) on else off) { runCatching { startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName"))) } }
+            say(tr("actívalo si no aparece solo cuando estás en otra app.", "turn it on if it doesn't show up by itself while you're in another app."))
+        }
+        head(tr("mapa", "map"))
+        choice(c, tr("app", "app"), s.carMap, listOf("maps", "waze")) { s.carMap = it; redraw() }
+        choice(c, tr("pantalla", "screen"), s.carSplit, listOf("dividida", "completa")) { s.carSplit = it; redraw() }
+        say(tr("dividida: el mapa en una mitad y la música en la otra.", "split: the map on one half, music on the other."))
+        s.carPlaces.forEachIndexed { i, (n, q) -> link(c, shown(n), q.ifEmpty { tr("agregar", "add") }) { sheets.ask(tr("Dirección o lugar (vacío = quitar)", "Address or place (empty = remove)"), q) { v ->
+            s.carPlaces = s.carPlaces.toMutableList().apply { if (v.isBlank() && i > 1) removeAt(i) else this[i] = n to v.trim() }; redraw() } } }
+        if (s.carPlaces.size < 4) link(c, tr("otro destino", "another place"), "+") { sheets.ask(tr("Nombre corto", "Short name"), "") { n -> if (n.isNotBlank()) sheets.ask(tr("Dirección o lugar", "Address or place"), "") { q -> if (q.isNotBlank()) s.carPlaces += n.trim() to q.trim(); redraw() } } }
+        head(tr("música", "music"))
+        link(c, tr("app", "app"), App.repo.all.firstOrNull { it.pkg == s.carMusic }?.label ?: tr("la última que sonó", "last one played")) { pickMusic(redraw) }
+        choice(c, tr("tocar al conectar", "play on connect"), s.carPlay, listOf("sí", "no")) { s.carPlay = it; redraw() }
+        head(tr("pantalla", "screen"))
+        choice(c, tr("giro", "turn"), s.carTurn, listOf("auto", "vertical", "horizontal")) { s.carTurn = it; redraw() }
+        choice(c, tr("encendida", "stay on"), s.carAwake, listOf("cargando", "siempre", "no")) { s.carAwake = it; redraw() }
+        choice(c, tr("sobre el bloqueo", "over lock screen"), s.carLock, listOf("sí", "no")) { s.carLock = it; redraw() }
+    }
+    private fun pickMusic(redraw: () -> Unit) {
+        val pk = packageManager.queryIntentServices(Intent("android.media.browse.MediaBrowserService"), 0).map { it.serviceInfo.packageName }.toSet()
+        val apps = App.repo.all.filter { it.pkg in pk }.distinctBy { it.pkg }
+        sheets.menu(tr("tu app de música", "your music app"), listOf(Sheets.Item(tr("la última que sonó", "last one played")) { App.store.carMusic = ""; redraw() }) + apps.map { e -> Sheets.Item(e.label) { App.store.carMusic = e.pkg; redraw() } })
+    }
+
     private fun settings(c: LinearLayout, redraw: () -> Unit) {
         fun head(s: String) = c.addView(ui.label(s, ui.t.accent), lp(MATCH, WRAP, t = ui.dp(20), b = ui.dp(4)))
-        fun line(name: String, value: String, hot: Boolean = false, click: () -> Unit) = c.addView(ui.row(
-            ui.tv(name, 17f).apply { layoutParams = lp(0, WRAP, 1f) },
-            ui.tv(value, 13f, if (hot) ui.t.accent else ui.t.dim, ui.pixel)).apply { minimumHeight = ui.dp(48); setOnClickListener { ui.tick(it); click() } }, lp(MATCH, WRAP))
+        fun line(name: String, value: String, hot: Boolean = false, click: () -> Unit) = link(c, name, value, hot, click)
         fun pick(name: String, now: String, opts: List<String>, look: Boolean = false, set: (String) -> Unit) =
             choice(c, name, now, opts) { set(it); if (look) rebuild { openSettings() } else redraw() }
         fun themes(name: String, now: String, set: (String) -> Unit) {
@@ -437,6 +483,7 @@ class HomeActivity : Activity(), Shell, Desk {
         head(tr("inteligencia artificial", "artificial intelligence"))
         pick(tr("responde", "answers"), Ai.main().id, Ai.all.map { it.id }, true) { s.ai = it }
         head(tr("comportamiento", "behavior"))
+        line(tr("modo auto", "car mode"), (s.carDevices.values.firstOrNull() ?: "no") + " →") { openCar() }
         line(tr("una mano", "one hand"), (Hand.preset?.let { shown(it) } ?: tr("a tu medida", "custom")) + " →") { openHand() }
         pick(tr("doble toque", "double tap"), s.doubleTap, listOf("no", "luz", "foco", "ia")) { s.doubleTap = it }
         pick(tr("teclado al deslizar arriba", "keyboard on swipe up"), s.swipeKeys, listOf("sí", "no")) { s.swipeKeys = it }
@@ -452,7 +499,7 @@ class HomeActivity : Activity(), Shell, Desk {
         c.addView(ui.tv(Wisdom.creedOfDay(), 13f, ui.t.dim).apply { maxLines = 3 }, lp(MATCH, WRAP, t = ui.dp(10)))
     }
 
-    override fun onRequestPermissionsResult(r: Int, p: Array<String>, g: IntArray) { refresh(); if (sheets.back()) openSettings() }
+    override fun onRequestPermissionsResult(r: Int, p: Array<String>, g: IntArray) { refresh(); if (sheets.back()) if (r == REQ_BT) openCar() else openSettings() }
 
     @Deprecated("Deprecated in Java")
     override fun onActivityResult(req: Int, res: Int, data: Intent?) {
@@ -471,6 +518,7 @@ class HomeActivity : Activity(), Shell, Desk {
 
     private companion object {
         const val DIAL_GAP = 4
-        const val REQ_HOME = 1; const val REQ_CAL = 2; const val REQ_EXPORT = 3; const val REQ_IMPORT = 4
+        const val REQ_HOME = 1; const val REQ_CAL = 2; const val REQ_EXPORT = 3; const val REQ_IMPORT = 4; const val REQ_BT = 5
+        val CAR_KINDS = setOf(android.bluetooth.BluetoothClass.Device.AUDIO_VIDEO_HANDSFREE, android.bluetooth.BluetoothClass.Device.AUDIO_VIDEO_CAR_AUDIO)
     }
 }

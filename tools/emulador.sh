@@ -46,13 +46,6 @@ for i in 1 2 3 4 5 6 7 8 9 10; do [ "$(version)" = "$NEW" ] && break; sleep 2; d
 kill $WEB; sleep 6; shot 1d-actualizada 0
 sh_ dumpsys activity activities | grep -m1 -E 'topResumedActivity|mResumedActivity' | grep -q $PKG && ok "vuelve al inicio tras actualizarse" || echo " aviso Android dejó otro launcher tras actualizar"
 sh_ input keyevent KEYCODE_HOME; sleep 3; arriba && ok "sigue siendo el predeterminado" || bad "dejó de ser el predeterminado"
-# el hueco del reemplazo, varias veces: cuántas vuelve solo
-V=0; adb logcat -c; for i in 1 2 3 4 5 6; do adb install -r pinguino.apk >/dev/null; sleep 5; arriba && V=$((V+1)); sh_ input keyevent KEYCODE_HOME; sleep 2; done
-echo " dato  volvió solo $V de 6; otro launcher se asomó $(adb logcat -d | grep -c 'START u0.*NexusLauncher') veces"; adb logcat -d | grep -E "Background activity (launch|start) blocked" | grep $PKG | head -2 | cut -c1-500
-[ $V -ge 5 ] && ok "regresa tras reemplazarse" || bad "no regresa tras reemplazarse"
-# si estabas en otra app, no interrumpe
-sh_ am start -a android.settings.SETTINGS >/dev/null; sleep 3; adb install -r pinguino.apk >/dev/null; sleep 5; arriba && bad "interrumpió otra app al actualizarse" || ok "no interrumpe otra app al actualizarse"
-sh_ input keyevent KEYCODE_HOME; sleep 3
 
 # el dial, en un solo gesto: bajar → sintonizar → subir → soltar
 B=$(dump | grep -o 'content-desc="App dial[^>]*' | grep -o 'bounds="[^"]*"' | grep -oE '[0-9]+' | tr '\n' ' '); echo "dial: $B"
@@ -102,6 +95,28 @@ dump | grep -q 'search, calculate, ask' && ok "en inglés con el teléfono en in
 sh_ cmd locale set-app-locales $PKG --user 0 --locales es-MX; sleep 4; shot 14-espanol 1
 dump | grep -q 'buscar, calcular, preguntar' && ok "en español al cambiar el idioma" || bad "no cambió a español"
 sh_ cmd locale set-app-locales $PKG --user 0 --locales ''
+
+# modo auto: el Bluetooth del auto se simula como lo avisa el sistema (hace falta root, que el emulador tiene)
+sh_ wm size 1080x2340; sh_ wm density 480; adb root >/dev/null; adb wait-for-device; sleep 3
+X=/data/data/$PKG/shared_prefs/pinguino.xml
+sh_ "sed 's#</map>#<string name=\"carDevices\">{\&quot;AA\&quot;:\&quot;SYNC\&quot;}</string><string name=\"carPlaces\">[[\&quot;casa\&quot;,\&quot;Golden Gate Bridge\&quot;]]</string></map>#' $X > /data/local/tmp/p.xml; cat /data/local/tmp/p.xml > $X; kill -9 \$(pidof $PKG)"
+sh_ input keyevent KEYCODE_HOME; sleep 5
+bt() { sh_ am broadcast -a android.bluetooth.device.action.ACL_$1 -n $PKG/.CarReceiver --es prueba AA >/dev/null; sleep "${2:-5}"; }
+top() { sh_ dumpsys activity activities | grep -m1 -E 'topResumedActivity|mResumedActivity'; }
+auto() { top | grep -q CarActivity; }
+bt CONNECTED; auto && ok "auto: se abre desde el inicio" || bad "auto: no se abrió desde el inicio: $(top)"; shot 15-auto 0
+bt DISCONNECTED; auto && bad "auto: no se cerró al desconectar" || ok "auto: se cierra al desconectar"
+sh_ am start -a android.settings.SETTINGS >/dev/null; sleep 4; adb logcat -c; bt CONNECTED
+if auto; then ok "auto: se abre sobre otra app sin permiso extra"; else echo " dato  auto: sin permiso extra Android no lo deja: $(adb logcat -d | grep -E 'Background activity (launch|start) blocked' | grep -c $PKG)"
+  sh_ input keyevent KEYCODE_HOME; sleep 3; auto && ok "auto: aparece al tocar inicio" || bad "auto: no aparece al tocar inicio"
+  bt DISCONNECTED; sh_ appops set $PKG SYSTEM_ALERT_WINDOW allow; sh_ am start -a android.settings.SETTINGS >/dev/null; sleep 4; bt CONNECTED; auto && ok "auto: con el permiso se abre sobre otra app" || bad "auto: ni con el permiso se abre"; fi
+adb emu rotate >/dev/null; sleep 4; shot 16-auto-horizontal 0; adb emu rotate; adb emu rotate; adb emu rotate; sleep 4
+tap '^map$'; sleep 12; shot 17-auto-mapa 0; sh_ dumpsys activity activities | grep -E 'mWindowingMode=multi-window|windowingMode=multi-window|mode=multi-window' | grep -c . | sed 's/^/ dato  auto: tareas en pantalla dividida: /'
+sh_ dumpsys window | grep -E 'mCurrentFocus|mFocusedApp' | head -3
+sh_ input keyevent KEYCODE_HOME; sleep 4; auto && ok "auto: inicio regresa a la pantalla del auto" || bad "auto: inicio no regresa: $(top)"; shot 18-auto-regreso 0
+bt DISCONNECTED 3; sh_ input keyevent KEYCODE_SLEEP; sleep 3; bt CONNECTED; sh_ dumpsys power | grep -q 'mWakefulness=Awake' && ok "auto: enciende la pantalla" || bad "auto: no encendió la pantalla"; shot 19-auto-dormido 0
+sh_ input keyevent KEYCODE_WAKEUP; sh_ wm dismiss-keyguard; tap '^exit ×'; sleep 3; auto && bad "auto: salir no sale" || ok "auto: salir vuelve al inicio"
+bt DISCONNECTED 2
 
 sh_ am force-stop $PKG; sleep 5; echo "arranque: $(adb logcat -d | grep -oE "Displayed $PKG.*" | tail -1)"
 sh_ dumpsys meminfo $PKG | grep -E 'TOTAL PSS|TOTAL:' | head -1

@@ -375,7 +375,7 @@ class ScreenTest {
         }
         view("inicio"); a.pager.go(1, false); view("panel"); a.panel.scrollTo(0, 100000); view("panel-abajo"); a.pager.go(0, false)
         a.openDrawer(Repo.STAR, false); view("cajon"); a.drawer.input.setText("/"); view("comandos"); a.closeDrawer(false)
-        a.openSettings(); view("ajustes"); a.sheets.clear(); a.setHand(null); view("mano"); a.sheets.clear(); a.showHelp(); view("ayuda"); a.sheets.clear()
+        a.openSettings(); view("ajustes"); a.sheets.clear(); a.setHand(null); view("mano"); a.sheets.clear(); a.openCar(); view("auto"); a.sheets.clear(); a.showHelp(); view("ayuda"); a.sheets.clear()
         val k = Console(a)
         assertEquals(k.commands.size, k.commands.map { it.prefix }.toSet().size)
         for (q in listOf("/", "@", "#", "?", "+") + k.commands.filter { it.needsArg && it.prefix != "pass" }.map { "/${it.prefix} " }) check(q, k.exact(q).flatMap { listOf(it.title, it.hint) })
@@ -411,13 +411,59 @@ class ScreenTest {
         }
     }
 
-    @Test fun vuelveTrasReemplazarse() {
-        start(); assertEquals("sí", App.store.onTop)
-        val app = RuntimeEnvironment.getApplication(); val roles = shadowOf(app.getSystemService(android.app.role.RoleManager::class.java))
-        fun replaced(): Boolean { while (shadowOf(app).nextStartedActivity != null) Unit; ReplacedReceiver().onReceive(app, Intent(Intent.ACTION_MY_PACKAGE_REPLACED)); return shadowOf(app).nextStartedActivity?.component?.className == HomeActivity::class.java.name }
-        assertFalse("sin ser el predeterminado, no", replaced())
-        roles.addHeldRole(android.app.role.RoleManager.ROLE_HOME); assertTrue(replaced())
-        c.pause().stop(); assertFalse("en otra app, no interrumpe", replaced())
+    private fun media(playing: Boolean = true) {
+        val app = RuntimeEnvironment.getApplication()
+        val m = org.mockito.Mockito.mock(android.media.session.MediaController::class.java)
+        org.mockito.Mockito.`when`(m.metadata).thenReturn(android.media.MediaMetadata.Builder().putString("android.media.metadata.TITLE", "Let's Get It On").putString("android.media.metadata.ARTIST", "Marvin Gaye").putLong("android.media.metadata.DURATION", 240_000).build())
+        org.mockito.Mockito.`when`(m.playbackState).thenReturn(android.media.session.PlaybackState.Builder().setState(if (playing) 3 else 2, 90_000, 1f).build())
+        org.mockito.Mockito.`when`(m.packageName).thenReturn("com.spotify.music")
+        shadowOf(app.getSystemService(android.media.session.MediaSessionManager::class.java)).addController(m)
+    }
+
+    private fun carShot(name: String) {
+        App.store.carPlaces = listOf("casa" to "Av. Reforma 1", "trabajo" to "Insurgentes 20"); App.store.carNow = "SYNC"; media()
+        Car.enter(RuntimeEnvironment.getApplication()); val k = Robolectric.buildActivity(CarActivity::class.java).setup(); settle()
+        val v = k.get().window.decorView; val b = Bitmap.createBitmap(v.width, v.height, Bitmap.Config.ARGB_8888); v.draw(Canvas(b))
+        File(System.getProperty("user.dir")!!).let { if (it.name == "app") it.parentFile else it }.resolve("shots/$name.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        // nada queda aplastado: todo lo que se toca mide al menos 48 dp
+        val d = v.resources.displayMetrics.density
+        fun all(x: View): List<View> = listOf(x) + if (x is android.view.ViewGroup) (0 until x.childCount).flatMap { all(x.getChildAt(it)) } else emptyList()
+        for (x in all(v).filter { it.hasOnClickListeners() }) assertTrue("$name ${x.contentDescription ?: (x as? android.widget.TextView)?.text}: ${x.width / d}×${x.height / d}", x.height >= 47 * d && x.width >= 47 * d)
+        assertEquals(.375f, k.get().road.at, .05f)
+        k.get().play.performClick(); assertEquals(android.view.KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, shadowOf(App.audio).dispatchedMediaKeyEvents.last().keyCode)
+        k.pause().stop().destroy(); Car.leave()
+    }
+    @Test fun autoVertical() = carShot("auto-1-vertical")
+    @Test @Config(qualifiers = "es-rMX-w824dp-h384dp-land-night-560dpi") fun autoHorizontal() = carShot("auto-2-horizontal")
+    @Test @Config(qualifiers = "es-rMX-w384dp-h390dp-560dpi") fun autoMedia() = carShot("auto-3-media")
+    @Test @Config(qualifiers = "en-rUS-w400dp-h340dp-night-560dpi") fun autoMediaHorizontal() = carShot("auto-4-media-horizontal")
+
+    @Test fun autoSeEnciendeConSuBluetooth() {
+        start(); val app = RuntimeEnvironment.getApplication(); val sh = shadowOf(app)
+        fun bt(act: String, at: String) = CarReceiver().onReceive(app, Intent(act).putExtra(android.bluetooth.BluetoothDevice.EXTRA_DEVICE, org.robolectric.shadows.ShadowBluetoothDevice.newInstance(at)))
+        fun started(): Boolean { var hit = false; while (true) { val i = sh.nextStartedActivity ?: return hit; if (i.component?.className == CarActivity::class.java.name) hit = true } }
+        val up = android.bluetooth.BluetoothDevice.ACTION_ACL_CONNECTED; val down = android.bluetooth.BluetoothDevice.ACTION_ACL_DISCONNECTED; val sync = "00:11:22:33:44:55"; val buds = "00:11:22:33:44:66"
+        App.store.carLeft = 0; App.store.carDevices = emptyMap(); bt(up, sync); assertFalse("sin elegir autos, no hace nada", Car.on)
+        App.store.carDevices = mapOf(sync to "SYNC"); started()
+        bt(up, buds); assertFalse("unos audífonos no son un auto", Car.on)
+        bt(up, sync); assertTrue(Car.on); assertTrue(started()); assertEquals("SYNC", App.store.carNow)
+        c.pause().resume(); assertTrue("inicio trae la pantalla del auto", started())
+        bt(down, buds); assertTrue(Car.on)
+        bt(down, sync); assertFalse(Car.on); c.pause().resume(); assertFalse(started())
+        // salir a mano: no regresa por una reconexión, pero sí en el siguiente viaje
+        bt(up, sync); val k = Robolectric.buildActivity(CarActivity::class.java).setup(); k.get().exit(); assertFalse(Car.on); assertTrue(k.get().isFinishing)
+        bt(up, sync); assertFalse(Car.on); App.store.carLeft = System.currentTimeMillis() - 200_000; bt(up, sync); assertTrue(Car.on); Car.leave()
+        // destinos
+        val z = Robolectric.buildActivity(CarActivity::class.java).create().get(); while (sh.nextStartedActivity != null) Unit
+        App.store.carSplit = "dividida"; Car.navigate(z, "Av. Reforma 1, México"); sh.nextStartedActivity.let { assertEquals("google.navigation:q=Av.%20Reforma%201%2C%20M%C3%A9xico", it.dataString); assertTrue(it.flags and Intent.FLAG_ACTIVITY_LAUNCH_ADJACENT != 0) }
+        App.store.carMap = "waze"; App.store.carSplit = "completa"; Car.navigate(z, "x"); sh.nextStartedActivity.let { assertEquals("com.waze", it.`package`); assertEquals(0, it.flags and Intent.FLAG_ACTIVITY_LAUNCH_ADJACENT) }
+        App.store.carMap = "maps"; App.store.carSplit = "dividida"
+        // ajustes
+        a.openCar(); shot("auto-5-ajustes"); a.sheets.clear()
+        sh.grantPermissions(android.Manifest.permission.BLUETOOTH_CONNECT); val ad = app.getSystemService(android.bluetooth.BluetoothManager::class.java).adapter
+        shadowOf(ad).setBondedDevices(setOf(sync to "SYNC", buds to "Galaxy Buds").map { (at, n) -> org.robolectric.shadows.ShadowBluetoothDevice.newInstance(at).also { shadowOf(it).setName(n) } }.toSet())
+        a.openCar(); shot("auto-6-ajustes"); assertTrue(texts(a.sheets).any { it.text == "Galaxy Buds" }); a.sheets.clear()
+        assertFalse(App.store.export().contains(sync)) // el respaldo no lleva la dirección del auto
     }
 
     @Test fun idiomaAMano() { // el teléfono está en español

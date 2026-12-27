@@ -18,4 +18,5 @@ private val ENGLISH = mapOf(
     "matriz" to "matrix", "agujas" to "hands", "cinta" to "tape", "palabras" to "words", "binario" to "binary",
     "normal" to "normal", "diestro" to "righty", "zurdo" to "lefty", "izquierda" to "left", "derecha" to "right", "arriba" to "top", "abajo" to "bottom",
     "alto" to "tall", "compacta" to "compact", "amplia" to "roomy", "corto" to "short", "largo" to "long",
+    "trabajo" to "work", "cargando" to "charging", "siempre" to "always", "completa" to "full", "dividida" to "split", "vertical" to "portrait", "horizontal" to "landscape",
     "calendario" to "calendar", "casa" to "home", "nido" to "nest", "luna" to "moon", "sistema" to "system", "bitacora" to "log", "colonia" to "colony", "credo" to "creed")

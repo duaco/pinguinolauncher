@@ -44,6 +44,7 @@ interface Shell {
     fun noteAdded()
     fun showHelp()
     fun showHidden()
+    fun car()
     fun chance(coin: Boolean)
     fun update()
     fun setClock(id: String)
@@ -120,6 +121,7 @@ class Console(private val sh: Shell) {
         Command("mano|hand", tr("usarlo con una mano", "one-handed use"), choices = { (Hand.presets.keys).map { shown(it) } + tr("ajustar", "adjust") }) { a ->
             if (tr("ajustar", "adjust").startsWith(normalize(a))) Action(tr("ajustar", "adjust"), tr("una mano", "one hand")) { sh.setHand(null) }
             else Hand.presets.keys.firstOrNull { shown(it).startsWith(normalize(a)) }?.let { p -> Action(shown(p), tr("una mano", "one hand")) { sh.setHand(p) } } },
+        Command("auto|car", tr("mapa y música para manejar", "map and music for driving"), false) { Action(tr("modo auto", "car mode"), "pingüino") { sh.car() } },
         Command("ocultas|hidden", tr("apps escondidas", "apps you hid"), false) { Action(tr("apps ocultas", "hidden apps"), "pingüino") { sh.showHidden() } },
         Command("config", tr("ajustes de pingüino", "pingüino settings"), false) { Action(tr("configurar", "settings"), "pingüino") { sh.openSettings() } },
         Command("actualizar|update", tr("busca una versión nueva", "checks for a new version"), false) { Action(tr("actualizar", "update"), "pingüino") { sh.update() } },

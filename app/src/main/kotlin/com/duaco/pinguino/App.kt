@@ -13,6 +13,7 @@ class App : Application() {
         casa = Casa(this)
         updates = Updates(this)
         host = AppWidgetHost(this, HOST_ID)
+        audio = getSystemService(android.media.AudioManager::class.java)
         repo.start()
     }
 
@@ -23,6 +24,7 @@ class App : Application() {
         lateinit var casa: Casa
         lateinit var updates: Updates
         lateinit var host: AppWidgetHost
+        lateinit var audio: android.media.AudioManager
         val main = Handler(Looper.getMainLooper())
     }
 }

@@ -58,7 +58,7 @@ class Updates(private val ctx: Context, private val base: String = BuildConfig.U
             return
         }
         resume = false; working = true
-        App.repo.toast(tr("Descargando ${r.name}…", "Downloading ${r.name}…"))
+        App.repo.toast(tr("Descargando ${r.name}. Si al terminar ves otro launcher, toca inicio.", "Downloading ${r.name}. If another launcher shows up after, tap home."))
         net.execute {
             val e = runCatching { val f = download(r); try { inspect(f, r); commit(f) } finally { f.delete() } }.exceptionOrNull()
             App.main.post { working = false; if (e != null) App.repo.toast(tr("No se actualizó: ", "Not updated: ") + explain(e)) }
@@ -124,17 +124,5 @@ class UpdateReceiver : BroadcastReceiver() {
             PackageInstaller.STATUS_FAILURE_CONFLICT, PackageInstaller.STATUS_FAILURE_INCOMPATIBLE -> App.repo.toast(tr("La versión nueva tiene otra firma: no se instaló", "The new version has a different signature: not installed"))
             else -> App.repo.toast(tr("Android no la instaló: ", "Android didn't install it: ") + i.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE).orEmpty())
         }
-    }
-}
-
-/**
- * Al reemplazar la app, Android a veces alcanza a abrir otro launcher en el hueco.
- * Si Pingüino estaba en pantalla, vuelve; si estabas en otra app, no interrumpe.
- */
-class ReplacedReceiver : BroadcastReceiver() {
-    override fun onReceive(c: Context, i: Intent) {
-        if (i.action != Intent.ACTION_MY_PACKAGE_REPLACED || App.store.onTop != "sí") return
-        if (!c.getSystemService(android.app.role.RoleManager::class.java).isRoleHeld(android.app.role.RoleManager.ROLE_HOME)) return
-        runCatching { c.startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).setClass(c, HomeActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
     }
 }

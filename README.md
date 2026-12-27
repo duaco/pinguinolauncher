@@ -21,7 +21,7 @@ Busca apps, calcula (`15*4+2`) y convierte (`10 km a mi`). Como en el chat de un
 
 | Símbolo | Menú |
 |---|---|
-| `/` | comandos: `t` `a` `foco` `evento` `fecha` `hora` `habito` `conv` `clave` `dado` `moneda` `tel` `ir` `luz` `foto` `vol` `pausa` `sig` `casa` `tema` `reloj` `ia` `idioma` `mano` `ocultas` `actualizar` `config` `ayuda` (también sin la barra) |
+| `/` | comandos: `t` `a` `foco` `evento` `fecha` `hora` `habito` `conv` `clave` `dado` `moneda` `tel` `ir` `luz` `foto` `vol` `pausa` `sig` `casa` `tema` `reloj` `ia` `idioma` `mano` `auto` `ocultas` `actualizar` `config` `ayuda` (también sin la barra) |
 | `@` | manda texto a un servicio o a cualquier app: `@maps tacos`, `@whatsapp ya voy` |
 | `#` | ajustes del teléfono: `#wifi`, `#bateria` |
 | `?` | tu IA, con ideas para empezar |
@@ -32,6 +32,8 @@ Busca apps, calcula (`15*4+2`) y convierte (`10 km a mi`). Como en el chat de un
 **Idioma:** español o inglés, según el teléfono (en cualquier otro idioma, inglés). Para fijarlo a mano: ajustes → idioma, o `/idioma english`. En inglés los comandos también cambian (`/theme`, `/light`, `/help`), y con la barra sirven los nombres de ambos idiomas. Los textos van en pares: `tr("hola", "hello")`.
 
 **Una mano:** ajustes → una mano, o `/mano diestro`. Tres puntos de partida (`normal` es el diseño original, `diestro`, `zurdo`) y cada pieza por separado: ancho, lado, altura y grosor del dial; lado del texto; cuántos favoritos y desde dónde se cuentan; largo del jalón; alto de las filas; qué tan abajo empiezan las listas y dónde va "cerrar". Todo está en `Hand.kt`.
+
+**Modo auto:** ajustes → modo auto, o `/auto`. Elige el Bluetooth de tu auto y, al conectarse, aparece una pantalla con pocas cosas y enormes: reloj, "¿a dónde?" por voz, tus destinos, y la música como una carretera que recorre el pingüino. Funciona en vertical, en horizontal y en media pantalla junto a Google Maps o Waze. Mientras está activo, el botón de inicio regresa a ella; al desconectarse, se cierra. No necesita Android Auto. Solo lee qué dispositivo se conectó. Está en `Car.kt`.
 
 **IA principal:** Claude, Gemini o ChatGPT. Ajustes → inteligencia artificial, o `/ia gemini`. Cambia `?`, la respuesta sugerida al buscar, mantener presionado el buscador y el doble toque. Las otras siguen en `@`. Gemini no tiene una forma documentada de recibir la pregunta: se le comparte y además queda copiada (igual en ChatGPT). Para agregar otra: una línea en `Ai.all`.
 

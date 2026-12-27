@@ -12,6 +12,10 @@
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32" />
     <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
     <uses-permission android:name="android.permission.READ_CALENDAR" />
+    <!-- Modo auto: saber a qué Bluetooth te conectas y, si lo permites, abrirse sobre otra app -->
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <uses-feature android:name="android.hardware.bluetooth" android:required="false" />
     <uses-feature android:name="android.hardware.camera.flash" android:required="false" />
 
     <queries>
@@ -20,6 +24,7 @@
             <category android:name="android.intent.category.LAUNCHER" />
         </intent>
         <intent><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent>
+        <intent><action android:name="android.media.browse.MediaBrowserService" /></intent>
         <package android:name="com.anthropic.claude" />
         <package android:name="com.google.android.apps.bard" />
         <package android:name="com.openai.chatgpt" />
@@ -54,6 +59,16 @@
             </intent-filter>
         </activity>
 
+        <activity
+            android:name=".CarActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode|density|fontScale"
+            android:enableOnBackInvokedCallback="false"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:launchMode="singleTask"
+            android:resizeableActivity="true"
+            android:taskAffinity="com.duaco.pinguino.auto" />
+
         <!-- Recibe "Agregar a pantalla de inicio" de otras apps (widgets de Claude, atajos web…) -->
         <activity
             android:name=".PinActivity"
@@ -79,8 +94,12 @@
 
         <receiver android:name=".FocusReceiver" android:exported="false" />
         <receiver android:name=".UpdateReceiver" android:exported="false" />
-        <receiver android:name=".ReplacedReceiver" android:exported="false">
-            <intent-filter><action android:name="android.intent.action.MY_PACKAGE_REPLACED" /></intent-filter>
+        <!-- exported: las avisa el servicio de Bluetooth; ninguna otra app puede mandar estas acciones -->
+        <receiver android:name=".CarReceiver" android:exported="true">
+            <intent-filter>
+                <action android:name="android.bluetooth.device.action.ACL_CONNECTED" />
+                <action android:name="android.bluetooth.device.action.ACL_DISCONNECTED" />
+            </intent-filter>
         </receiver>
     </application>
 </manifest>

@@ -32,10 +32,28 @@ class Store(ctx: Context) {
     /** Versión que dijiste "ahora no": ya no se anuncia en el inicio. */
     var updateSkipped get() = str("updateSkipped", "0").toInt(); set(v) = put("updateSkipped", v.toString())
     var lastVersion get() = str("lastVersion", "0").toInt(); set(v) = put("lastVersion", v.toString())
-    /** Si el inicio está a la vista; sobrevive a que Android cierre la app para actualizarla. */
-    var onTop get() = str("onTop", "no"); set(v) = put("onTop", v)
     var habit get() = str("habit", tr("moverme", "move")); set(v) = put("habit", v)
     var focusUntil get() = str("focusUntil", "0").toLong(); set(v) = put("focusUntil", v.toString())
+
+    // ── modo auto ──
+    /** dirección Bluetooth → nombre. No va en el respaldo: cada teléfono se empareja aparte. */
+    var carDevices: Map<String, String>
+        get() = JSONObject(str("carDevices", "{}")).let { o -> o.keys().asSequence().associateWith { o.getString(it) } }
+        set(v) = put("carDevices", JSONObject(v).toString())
+    var carOn get() = str("carOn", "no"); set(v) = put("carOn", v)
+    var carNow get() = str("carNow", ""); set(v) = put("carNow", v)
+    var carLeft get() = str("carLeft", "0").toLong(); set(v) = put("carLeft", v.toString())
+    var carTurn get() = str("carTurn", "auto"); set(v) = put("carTurn", v)
+    var carAwake get() = str("carAwake", "cargando"); set(v) = put("carAwake", v)
+    var carLock get() = str("carLock", "sí"); set(v) = put("carLock", v)
+    var carMap get() = str("carMap", "maps"); set(v) = put("carMap", v)
+    var carSplit get() = str("carSplit", "dividida"); set(v) = put("carSplit", v)
+    var carPlay get() = str("carPlay", "no"); set(v) = put("carPlay", v)
+    var carMusic get() = str("carMusic", ""); set(v) = put("carMusic", v)
+    /** nombre → dirección */
+    var carPlaces: List<Pair<String, String>>
+        get() = JSONArray(str("carPlaces", """[["casa",""],["trabajo",""]]""")).let { a -> List(a.length()) { i -> a.getJSONArray(i).let { it.getString(0) to it.getString(1) } } }
+        set(v) = put("carPlaces", JSONArray(v.map { JSONArray(listOf(it.first, it.second)) }).toString())
 
     /** Ajustes de una mano; ver [Hand]. */
     fun hand(k: String) = str(k, Hand.base.getValue(k))
@@ -116,7 +134,7 @@ class Store(ctx: Context) {
     private companion object {
         const val DEFAULT_PANEL = """[{"t":"m","id":"calendario"},{"t":"m","id":"casa"},{"t":"m","id":"nido"},{"t":"m","id":"luna","half":true},{"t":"m","id":"sistema","half":true},{"t":"m","id":"memo"},{"t":"m","id":"bitacora"},{"t":"m","id":"colonia"}]"""
         val PORTABLE = setOf("themeDay", "themeNight", "font", "size", "clock", "ai", "lang", "swipeKeys", "icons", "doubleTap", "penguin", "haptics", "autoLaunch", "autoUpdate",
-            "habit", "favs", "hidden", "names", "use", "notes", "habitDays", "panel") + Hand.base.keys
+            "habit", "favs", "hidden", "names", "use", "notes", "habitDays", "panel", "carTurn", "carAwake", "carLock", "carMap", "carSplit", "carPlay", "carMusic", "carPlaces") + Hand.base.keys
     }
 }
 
