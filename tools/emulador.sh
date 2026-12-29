@@ -101,6 +101,20 @@ sh_ cmd locale set-app-locales $PKG --user 0 --locales ''
 # modo auto: el Bluetooth del auto se simula como lo avisa el sistema (hace falta root, que el emulador tiene)
 sh_ wm size 1080x2340; sh_ wm density 480; adb root >/dev/null; adb wait-for-device; sleep 3
 X=/data/data/$PKG/shared_prefs/pinguino.xml
+# prefs clave=valor…: cambia ajustes de la app. Se editan aquí: el sed del emulador a veces truena
+prefs() { adb exec-out cat $X > p.xml; python3 - "$@" <<'PY'
+import sys
+from xml.etree import ElementTree as T
+t = T.parse("p.xml"); r = t.getroot()
+for a in sys.argv[1:]:
+    k, v = a.split("=", 1)
+    for e in r.findall("string"):
+        if e.get("name") == k: r.remove(e)
+    T.SubElement(r, "string", name=k).text = v
+t.write("p.xml", encoding="utf-8", xml_declaration=True)
+PY
+  adb push p.xml /data/local/tmp/p.xml >/dev/null; sh_ "cat /data/local/tmp/p.xml > $X"; }
+matar() { sh_ "kill -9 \$(pidof $PKG)"; }
 sh_ "sed 's#</map>#<string name=\"carDevices\">{\&quot;AA\&quot;:\&quot;SYNC\&quot;}</string><string name=\"carPlaces\">[[\&quot;casa\&quot;,\&quot;Golden Gate Bridge\&quot;]]</string></map>#' $X > /data/local/tmp/p.xml; cat /data/local/tmp/p.xml > $X; kill -9 \$(pidof $PKG)"
 sh_ input keyevent KEYCODE_HOME; sleep 5
 bt() { sh_ am broadcast -a android.bluetooth.device.action.ACL_$1 -n $PKG/.CarReceiver --es prueba AA >/dev/null; sleep "${2:-5}"; }
@@ -146,13 +160,13 @@ bt DISCONNECTED 4; [ "$(ajuste)" = "0,0" ] && ok "auto: el giro queda como estab
 python3 tools/pos_falso.py 8098 & POS=$!
 V=/data/data/$PKG/shared_prefs/ventas.xml
 echo '<?xml version="1.0" encoding="utf-8" standalone="yes" ?><map><string name="url">http://10.0.2.2:8098</string><string name="who">Demo</string><string name="refresh">r</string><string name="pass">viejo</string><int name="uid" value="7" /></map>' > v.xml; adb push v.xml /data/local/tmp/v.xml >/dev/null
-sh_ "sed 's#<string name=\"panel\">[^<]*</string>##; s#</map>#<string name=\"extra.ventas\">sí</string><string name=\"panel\">[{\&quot;t\&quot;:\&quot;m\&quot;,\&quot;id\&quot;:\&quot;ventas\&quot;}]</string></map>#' $X > /data/local/tmp/p.xml; cat /data/local/tmp/p.xml > $X; cat /data/local/tmp/v.xml > $V; chown \$(stat -c %u:%g $X) $V; restorecon $V; kill -9 \$(pidof $PKG)"
+prefs extra.ventas=sí 'panel=[{"t":"m","id":"ventas"}]'; sh_ "cat /data/local/tmp/v.xml > $V; chown \$(stat -c %u:%g $X) $V; restorecon $V"; matar
 sh_ input keyevent KEYCODE_HOME; sleep 5; sh_ input swipe 900 900 150 900 150; sleep 6
 dump | grep -oE 'Sales: \$[0-9,]+, [0-9]+ tickets' | head -1 | grep . && ok "ventas: el widget trae los datos" || bad "ventas: el widget no trae datos: $(dump | grep -oE 'Sales: [^"]*' | head -1)"; shot 23-ventas 0
 tap 'Sales: '; sleep 4; dump | grep -q 'average ticket' && ok "ventas: abre el detalle" || bad "ventas: no abre el detalle"; shot 24-ventas-detalle 0; kill $POS
 
 # lápiz: sudoku y notas
-sh_ "sed 's#<string name=\"panel\">[^<]*</string>##; s#</map>#<string name=\"extra.sudoku\">sí</string><string name=\"extra.notas\">sí</string><string name=\"panel\">[{\&quot;t\&quot;:\&quot;m\&quot;,\&quot;id\&quot;:\&quot;notas\&quot;},{\&quot;t\&quot;:\&quot;m\&quot;,\&quot;id\&quot;:\&quot;sudoku\&quot;}]</string></map>#' $X > /data/local/tmp/p.xml; cat /data/local/tmp/p.xml > $X; kill -9 \$(pidof $PKG)"
+prefs extra.sudoku=sí extra.notas=sí 'panel=[{"t":"m","id":"notas"},{"t":"m","id":"sudoku"}]'; matar
 sh_ input keyevent KEYCODE_HOME; sleep 5; sh_ input swipe 900 1500 150 1500 150; sleep 3
 sh_ input stylus swipe 200 650 800 650 300; sh_ input stylus swipe 200 720 600 860 300; sleep 2; shot 25-notas 0
 N=$(sh_ "cat /data/data/$PKG/files/notas/*.txt" 2>/dev/null | grep -cE '^0 60 '); [ "$N" = 2 ] && ok "notas: el lápiz escribe en el widget" || bad "notas: esperaba 2 trazos y hay '$N'"
@@ -172,7 +186,7 @@ cpu() { sh_ "cat /proc/\$(pidof $PKG)/stat" | awk '{print $14+$15}'; }
 sh_ input keyevent KEYCODE_HOME; sleep 8; C0=$(cpu); sleep 10; C1=$(cpu); [ $((C1-C0)) -lt 100 ] && ok "en reposo casi no trabaja ($((C1-C0)) de 1000)" || bad "trabaja en reposo: $((C1-C0)) de 1000"
 
 # gestos y atajos
-sh_ "sed 's#</map>#<string name=\"gClock\">rapidos</string><string name=\"mine\">[{\&quot;id\&quot;:1,\&quot;n\&quot;:\&quot;Mi atajo\&quot;,\&quot;a\&quot;:\&quot;cmd:/theme lcd\&quot;}]</string></map>#' $X > /data/local/tmp/p.xml; cat /data/local/tmp/p.xml > $X; kill -9 \$(pidof $PKG)"
+prefs gClock=rapidos 'mine=[{"id":1,"n":"Mi atajo","a":"cmd:/theme lcd"}]'; matar
 sh_ input keyevent KEYCODE_HOME; sleep 5
 sh_ dumpsys shortcut | grep -q 'Mi atajo' && ok "atajos: publicados para el resto del teléfono" || bad "atajos: no se publicaron"
 sh_ am start -n $PKG/.DoActivity --es act sudoku >/dev/null; sleep 4; dump | grep -q 'Sudoku' && ok "atajos: uno abierto desde fuera hace lo suyo" || bad "atajos: no abrió el sudoku"; sh_ input keyevent KEYCODE_HOME; sleep 2
