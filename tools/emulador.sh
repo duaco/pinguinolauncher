@@ -149,7 +149,7 @@ echo '<?xml version="1.0" encoding="utf-8" standalone="yes" ?><map><string name=
 sh_ "sed 's#<string name=\"panel\">[^<]*</string>##; s#</map>#<string name=\"extra.ventas\">sí</string><string name=\"panel\">[{\&quot;t\&quot;:\&quot;m\&quot;,\&quot;id\&quot;:\&quot;ventas\&quot;}]</string></map>#' $X > /data/local/tmp/p.xml; cat /data/local/tmp/p.xml > $X; cat /data/local/tmp/v.xml > $V; chown \$(stat -c %u:%g $X) $V; restorecon $V; kill -9 \$(pidof $PKG)"
 sh_ input keyevent KEYCODE_HOME; sleep 5; sh_ input swipe 900 900 150 900 150; sleep 6
 dump | grep -oE 'Sales: \$[0-9,]+, [0-9]+ tickets' | head -1 | grep . && ok "ventas: el widget trae los datos" || bad "ventas: el widget no trae datos: $(dump | grep -oE 'Sales: [^"]*' | head -1)"; shot 23-ventas 0
-tap '^Sales: '; sleep 4; dump | grep -q 'average ticket' && ok "ventas: abre el detalle" || bad "ventas: no abre el detalle"; shot 24-ventas-detalle 0; kill $POS
+tap 'Sales: '; sleep 4; dump | grep -q 'average ticket' && ok "ventas: abre el detalle" || bad "ventas: no abre el detalle"; shot 24-ventas-detalle 0; kill $POS
 
 sh_ am force-stop $PKG; sleep 5; echo "arranque: $(adb logcat -d | grep -oE "Displayed $PKG.*" | tail -1)"
 sh_ dumpsys meminfo $PKG | grep -E 'TOTAL PSS|TOTAL:' | head -1
