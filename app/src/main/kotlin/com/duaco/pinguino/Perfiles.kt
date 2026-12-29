@@ -105,14 +105,14 @@ class ProfilesUi(private val ui: Ui, private val a: HomeActivity) {
     private fun edit(p: Profile, base: Boolean) {
         fun fresh() = Profiles.list.first { it.id == p.id } // sus datos pudieron cambiar mientras el menú estaba abierto
         a.menu(p.name, buildList {
-            if (p.id != Profiles.now?.id) add(Sheets.Item(tr("usar ahora", "use now"), hot = true) { a.setProfile(p.id) { open() } })
+            if (p.id != Profiles.now?.id) add(Sheets.Item(tr("usar ahora", "use now"), hot = true) { a.setProfile(p.id) { a.openProfiles() } }) // otra página: esta tiene los colores del tema anterior
             if (!base) add(Sheets.Item(tr("horario", "schedule"), Profiles.text(p)) { schedule(p.name) { d, h -> put(fresh().copy(days = d, from = h.first, to = h.second), true) } })
             add(Sheets.Item(tr("renombrar", "rename")) { a.ask(tr("Nombre", "Name"), p.name) { n -> name(n, p.id)?.let { put(fresh().copy(name = it)) } } })
             if (!base) add(Sheets.Item(tr("eliminar", "delete"), hot = true) {
                 val was = p.id == Profiles.now?.id; if (was) Profiles.use(Profiles.list.first().id)
                 val at = Profiles.list.indexOfFirst { it.id == p.id }; val gone = Profiles.list[at]; Profiles.list = Profiles.list.filter { it.id != p.id }
-                fun redo() { App.repo.reload(); if (was) a.rebuild { open() } else again() }
-                redo(); a.undoable(tr("eliminaste ${p.name}", "deleted ${p.name}"), { WidgetFlow.free(WidgetFlow.widgets(gone)) }) { Profiles.list = Profiles.list.toMutableList().apply { add(at.coerceAtMost(size), gone) }; changed() }
+                fun redo() { App.repo.reload(); if (was) a.rebuild { a.openProfiles() } else again() }
+                redo(); a.undoable(tr("eliminaste ${p.name}", "deleted ${p.name}"), { WidgetFlow.free(WidgetFlow.widgets(gone)) }) { Profiles.list = Profiles.list.toMutableList().apply { add(at.coerceAtMost(size), gone) }; App.repo.reload(); if (a.sheets.childCount > 0) { a.sheets.clear(); a.openProfiles() } }
             })
         })
     }

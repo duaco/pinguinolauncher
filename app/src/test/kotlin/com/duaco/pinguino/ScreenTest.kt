@@ -649,6 +649,10 @@ class ScreenTest {
         Profiles.use("3"); assertFalse("a mano se respeta", Profiles.tick(at(1, 12))); assertEquals("3", st.profNow); assertTrue("al terminar, el de siempre", Profiles.tick(at(1, 18))); assertEquals("1", st.profNow)
         // eliminar se deshace; el respaldo se los lleva
         a.rebuild(); a.openProfiles(); tap("noche"); tap("eliminar"); assertEquals(2, Profiles.list.size); shot("perfiles-4-deshacer"); tap("deshacer", root = a.window.decorView); assertEquals(listOf("casa", "trabajo", "noche"), Profiles.list.map { it.name })
+        // la página toma los colores del perfil que entra o al que regresa
+        fun colors() = texts(a.sheets).first { it.text.startsWith("cada perfil") }.currentTextColor
+        a.sheets.clear(); Profiles.use("1"); st.profDue = Profiles.due(java.time.LocalDateTime.now())?.id.orEmpty(); a.rebuild(); a.openProfiles(); val light = colors(); tap("noche"); tap("usar ahora"); assertEquals("3", st.profNow); assertEquals(Theme.of("emperador").dim, colors())
+        tap("noche"); tap("eliminar"); assertEquals(light, colors()); a.undo(); settle(); assertTrue(texts(a.sheets).any { "${it.text}" == "noche" }); assertEquals(light, colors()); a.sheets.clear()
         val back = st.export(); Profiles.list = Profiles.list.take(1); st.import(back); assertEquals(3, Profiles.list.size); assertEquals(favs.drop(2), Profiles.list[1].data.getString("favs").let { org.json.JSONArray(it).strings() })
         Profiles.use("2"); Extras.set("perfiles", false); assertEquals("al apagarlos quedas en el de siempre", favs, st.favs); assertNull(Profiles.badge)
     }
