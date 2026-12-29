@@ -25,8 +25,8 @@ import java.time.format.DateTimeFormatter
  */
 /** fill: en vez de ejecutar, completa el texto de la consola. */
 class Action(val title: String, val hint: String, val fill: String? = null, val run: () -> Unit = {})
-/** names: "español|english", o uno solo si es igual en ambos. choices: opciones que se ofrecen al escribir el argumento. */
-class Command(names: String, val help: String, val needsArg: Boolean = true, val choices: () -> List<String> = { emptyList() }, val build: (String) -> Action?) {
+/** extra: la función a la que pertenece; apagada, el comando no existe. names: "español|english", o uno solo si es igual en ambos. choices: opciones que se ofrecen al escribir el argumento. */
+class Command(names: String, val help: String, val needsArg: Boolean = true, val choices: () -> List<String> = { emptyList() }, val extra: String? = null, val build: (String) -> Action?) {
     val prefix = names.split('|').let { if (spanish) it.first() else it.last() }
     /** El nombre en el otro idioma: funciona con la barra, pero no se anuncia. */
     val other = names.split('|').let { if (spanish) it.last() else it.first() }
@@ -45,6 +45,8 @@ interface Shell {
     fun showHelp()
     fun showHidden()
     fun car()
+    /** Pregunta por la tienda, o null para ver el detalle. */
+    fun sales(q: String?)
     fun chance(coin: Boolean)
     fun update()
     fun setClock(id: String)
@@ -79,7 +81,8 @@ class Console(private val sh: Shell) {
         sh.signals.media()?.let { it.ctl.transportControls.f() } ?: App.repo.toast(tr("No hay nada sonando", "Nothing is playing"))
     }
 
-    val commands: List<Command> = listOf(
+    val commands get() = every.filter { it.extra == null || Extras.on(it.extra) }
+    private val every: List<Command> = listOf(
         Command("?", tr("pregúntale a tu IA", "ask your AI")) { q -> Action(q, Ai.main().id) { askAi(q) } },
         Command("+", tr("agrega al memo", "adds to the memo")) { q -> Action(q, "memo") { App.store.addNote(q); sh.noteAdded() } },
         // tiempo
@@ -110,9 +113,11 @@ class Console(private val sh: Shell) {
                 .onFailure { App.repo.toast(tr("El teléfono no lo permite ahora", "The phone doesn't allow it right now")) } } } },
         Command("pausa|pause", tr("pausa o sigue la música", "pauses or resumes music"), false) { val on = sh.signals.media()?.playing == true; media(if (on) tr("pausar", "pause") else tr("seguir", "resume")) { if (on) pause() else play() } },
         Command("sig|next", tr("siguiente canción", "next song"), false) { media(tr("siguiente", "next")) { skipToNext() } },
-        Command("casa|home", tr("acciona un dispositivo", "controls a device"), choices = { App.casa.states.values.filter { it.tap != null }.map { it.name } }) { a ->
+        Command("casa|home", tr("acciona un dispositivo", "controls a device"), choices = { App.casa.states.values.filter { it.tap != null }.map { it.name } }, extra = "casa") { a ->
             App.casa.states.values.mapNotNull { t -> matchScore(normalize(t.name), normalize(a))?.let { t to it } }.minByOrNull { it.second }?.first
                 ?.let { t -> t.tap?.let { o -> Action("${t.name}: ${o.text}", shown("casa")) { sh.house(t, o) } } } },
+        Command("ventas|sales", tr("mira o pregunta por tu tienda", "see or ask about your store"), choices = { listOf(tr("ver detalle", "see details")) + VentasUi.questions() }, extra = "ventas") { a ->
+            if (a == tr("ver detalle", "see details")) Action(a, shown("ventas")) { sh.sales(null) } else Action(a, tr("a tu punto de venta", "to your point of sale")) { sh.sales(a) } },
         // pingüino
         Command("tema|theme", tr("cambia los colores", "changes the colors"), choices = { Theme.all.map { shown(it.id) } }) { a -> Theme.all.firstOrNull { shown(it.id).startsWith(normalize(a)) }?.let { t -> Action(shown(t.id), tr("tema", "theme")) { sh.setTheme(t.id) } } },
         Command("reloj|clock", tr("cambia la carátula", "changes the clock face"), choices = { Clocks.all.map { shown(it.id) } }) { a -> Clocks.all.firstOrNull { shown(it.id).startsWith(normalize(a)) }?.let { d -> Action(shown(d.id), tr("reloj", "clock")) { sh.setClock(d.id) } } },
@@ -121,7 +126,7 @@ class Console(private val sh: Shell) {
         Command("mano|hand", tr("usarlo con una mano", "one-handed use"), choices = { (Hand.presets.keys).map { shown(it) } + tr("ajustar", "adjust") }) { a ->
             if (tr("ajustar", "adjust").startsWith(normalize(a))) Action(tr("ajustar", "adjust"), tr("una mano", "one hand")) { sh.setHand(null) }
             else Hand.presets.keys.firstOrNull { shown(it).startsWith(normalize(a)) }?.let { p -> Action(shown(p), tr("una mano", "one hand")) { sh.setHand(p) } } },
-        Command("auto|car", tr("mapa y música para manejar", "map and music for driving"), false) { Action(tr("modo auto", "car mode"), "pingüino") { sh.car() } },
+        Command("auto|car", tr("mapa y música para manejar", "map and music for driving"), false, extra = "auto") { Action(tr("modo auto", "car mode"), "pingüino") { sh.car() } },
         Command("ocultas|hidden", tr("apps escondidas", "apps you hid"), false) { Action(tr("apps ocultas", "hidden apps"), "pingüino") { sh.showHidden() } },
         Command("config", tr("ajustes de pingüino", "pingüino settings"), false) { Action(tr("configurar", "settings"), "pingüino") { sh.openSettings() } },
         Command("actualizar|update", tr("busca una versión nueva", "checks for a new version"), false) { Action(tr("actualizar", "update"), "pingüino") { sh.update() } },

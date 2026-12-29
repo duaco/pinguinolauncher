@@ -83,7 +83,7 @@ class Sheets(private val ui: Ui) : FrameLayout(ui.ctx) {
     }
 
     /** Las novedades. Solo cuentan como vistas si las cierras tú: el botón de inicio, no. */
-    fun news(title: String, items: List<News>, seen: () -> Unit, car: () -> Unit) {
+    fun news(title: String, items: List<News>, seen: () -> Unit, go: (String) -> Unit) {
         val soft = Ui.mix(ui.t.ink, ui.t.bg, .75f)
         val col = ui.col().apply { setPadding(ui.dp(24), ui.dp(22), ui.dp(24), ui.dp(8)) }
         val top = ui.row(ui.label(title, Ui.mix(ui.t.ink, ui.t.bg, .6f)).apply { layoutParams = lp(0, WRAP, 1f) }, object : View(context) {
@@ -98,7 +98,7 @@ class Sheets(private val ui: Ui) : FrameLayout(ui.ctx) {
         }
         fun button(s: String, hot: Boolean, go: () -> Unit) = ui.tv(s, 17f, if (hot) ui.t.accent else ui.t.bg, ui.pixel).apply { minHeight = ui.dp(56); gravity = Gravity.CENTER_VERTICAL; setOnClickListener { ui.tick(it); go() } }
         val foot = ui.row(button(tr("entendido", "got it"), true) { back() }.apply { layoutParams = lp(0, WRAP, 1f) }).apply { setPadding(ui.dp(24), 0, ui.dp(24), ui.dp(8)) }
-        if (items.any { it.car }) foot.addView(button(tr("modo auto →", "car mode →"), false) { back(); car() })
+        items.firstNotNullOfOrNull { it.go }?.let { to -> foot.addView(button(if (to == "auto") tr("modo auto →", "car mode →") else tr("funciones →", "features →"), false) { back(); go(to) }) }
         newsSeen = seen
         newsBox = bottom(ui.col().apply { addView(ScrollView(context).apply { isVerticalScrollBarEnabled = false; addView(col) }, lp(MATCH, WRAP, 1f)); addView(foot, lp(MATCH, WRAP)) })
     }

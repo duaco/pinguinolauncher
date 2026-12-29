@@ -62,7 +62,9 @@ abstract class Module(protected val ui: Ui, protected val desk: Desk, val height
 
 object Modules {
     class Def(val id: String, val about: String, val make: (Ui, Desk) -> Module)
+    /** Los de funciones apagadas ni se ofrecen ni se muestran. */
     val all get() = listOf(
+        Def("ventas", tr("tu punto de venta, en vivo", "your point of sale, live"), ::VentasModule),
         Def("calendario", tr("el mes en curso", "this month"), ::MonthModule),
         Def("casa", "home assistant", ::CasaModule),
         Def("nido", tr("un guijarro al día", "a pebble a day"), ::NestModule),
@@ -72,7 +74,7 @@ object Modules {
         Def("bitacora", tr("tus aperturas de hoy", "apps you opened today"), ::LogModule),
         Def("colonia", tr("autómata de Conway", "Conway's automaton"), ::ColonyModule),
         Def("credo", tr("la filosofía del día", "philosophy of the day"), ::CreedModule),
-    )
+    ).filter { Extras.on(it.id) }
     fun of(id: String) = all.firstOrNull { it.id == id }
 }
 

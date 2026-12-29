@@ -107,7 +107,7 @@ class CarReceiver : BroadcastReceiver() {
     override fun onReceive(c: Context, i: Intent) {
         @Suppress("DEPRECATION") // la variante con clase exige Android 13
         val at = i.getParcelableExtra<BluetoothDevice>(BluetoothDevice.EXTRA_DEVICE)?.address ?: i.getStringExtra("prueba") ?: return // estas acciones solo las puede mandar el sistema
-        if (at !in App.store.carDevices) return
+        if (at !in App.store.carDevices || !Extras.on("auto")) return
         when (i.action) {
             // si saliste a mano hace un momento, una reconexión no te regresa
             BluetoothDevice.ACTION_ACL_CONNECTED -> if (System.currentTimeMillis() - App.store.carLeft !in 0..120_000L) { App.store.carNow = App.store.carDevices.getValue(at); Car.enter(c, true) }

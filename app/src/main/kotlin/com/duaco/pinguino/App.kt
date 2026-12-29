@@ -11,6 +11,7 @@ class App : Application() {
         store = Store(this); language = store.lang
         repo = Repo(this)
         casa = Casa(this)
+        ventas = Ventas(this)
         updates = Updates(this)
         host = AppWidgetHost(this, HOST_ID)
         audio = getSystemService(android.media.AudioManager::class.java)
@@ -23,6 +24,7 @@ class App : Application() {
         lateinit var store: Store
         lateinit var repo: Repo
         lateinit var casa: Casa
+        lateinit var ventas: Ventas
         lateinit var updates: Updates
         lateinit var host: AppWidgetHost
         lateinit var audio: android.media.AudioManager

@@ -314,6 +314,7 @@ class HomeActivity : Activity(), Shell, Desk {
         Sheets.Item(tr("ahora no", "not now")) { App.store.updateSkipped = r.code; home.refresh() }))
     override fun chance(coin: Boolean) { drawer.stay = true; drawer.hideKeys(); sheets.stage(Chance(ui, coin)) }
     override fun car() { App.store.carNow = ""; Car.enter(this) }
+    override fun sales(q: String?) { drawer.stay = true; drawer.hideKeys(); VentasUi(ui, this).run { if (q == null) open() else chat(q) } }
     override fun showHidden() { drawer.showHidden() }
     override fun toggleTorch() {
         runCatching {
@@ -397,8 +398,23 @@ class HomeActivity : Activity(), Shell, Desk {
         ui.tv(name, 17f).apply { layoutParams = lp(0, WRAP, 1f) },
         ui.tv(value, 13f, if (hot) ui.t.accent else ui.t.dim, ui.pixel).apply { maxWidth = ui.dp(170) }).apply { minimumHeight = ui.dp(48); setOnClickListener { ui.tick(it); click() } }, lp(MATCH, WRAP))
 
+    // ── funciones ──
+    internal fun ui() = ui
+    fun openExtras() = sheets.page(tr("Funciones", "Features")) { c, redraw ->
+        c.addView(ui.tv(tr("enciende solo lo que uses. al apagar algo, sus ajustes se guardan.", "turn on only what you use. turning something off keeps its settings."), 13f, ui.t.dim).apply { maxLines = 4 }, lp(MATCH, WRAP, b = ui.dp(10)))
+        for (e in Extras.all) {
+            val on = Extras.on(e.id)
+            choice(c, e.name, if (on) "sí" else "no", listOf("sí", "no")) { v -> if ((v == "sí") != on) { Extras.set(e.id, !on); loadPanel(); redraw(); if (e.id == "ventas" && !on && !App.ventas.ready) VentasUi(ui, this).connect() } }
+            c.addView(ui.tv(e.about, 13f, ui.t.dim).apply { maxLines = 3 }, lp(MATCH, WRAP, b = ui.dp(4)))
+            if (on) when (e.id) {
+                "ventas" -> link(c, tr("configurar", "set up"), if (App.ventas.ready) "→" else tr("conectar", "connect"), !App.ventas.ready) { VentasUi(ui, this).open() }
+                "auto" -> link(c, tr("configurar", "set up"), "→") { openCar() }
+            }
+        }
+    }
+
     // ── modo auto ──
-    fun showNews(from: Int) = sheets.news(tr("novedades", "what's new") + " · " + BuildConfig.VERSION_NAME, News.after(from), { App.store.newsFrom = 0 }) { openCar() }
+    fun showNews(from: Int) = sheets.news(tr("novedades", "what's new") + " · " + BuildConfig.VERSION_NAME, News.after(from), { App.store.newsFrom = 0 }) { if (it == "auto") openCar() else openExtras() }
     private var redrawCar: (() -> Unit)? = null
     fun openCar() = sheets.page(tr("Modo auto", "Car mode"), { redrawCar = null }) { c, redraw -> redrawCar = redraw; carSettings(c, redraw) }
     /** Busca la dirección y te deja elegir el punto exacto; sin red o sin resultados, se queda como la escribiste. */
@@ -503,7 +519,8 @@ class HomeActivity : Activity(), Shell, Desk {
         head(tr("inteligencia artificial", "artificial intelligence"))
         pick(tr("responde", "answers"), Ai.main().id, Ai.all.map { it.id }, true) { s.ai = it }
         head(tr("comportamiento", "behavior"))
-        line(tr("modo auto", "car mode"), (s.carDevices.values.firstOrNull() ?: "no") + " →") { openCar() }
+        line(tr("funciones", "features"), Extras.all.filter { Extras.on(it.id) }.let { l -> "${l.size}/${Extras.all.size} →" }) { openExtras() }
+        if (Extras.on("auto")) line(tr("modo auto", "car mode"), (s.carDevices.values.firstOrNull() ?: "no") + " →") { openCar() }
         line(tr("una mano", "one hand"), (Hand.preset?.let { shown(it) } ?: tr("a tu medida", "custom")) + " →") { openHand() }
         pick(tr("doble toque", "double tap"), s.doubleTap, listOf("no", "luz", "foco", "ia")) { s.doubleTap = it }
         pick(tr("teclado al deslizar arriba", "keyboard on swipe up"), s.swipeKeys, listOf("sí", "no")) { s.swipeKeys = it }

@@ -1,17 +1,21 @@
 package com.duaco.pinguino
 
-/** Lo que se cuenta al actualizar. Para anunciar algo: una entrada arriba, con el número de compilación en que sale. */
-class News(val since: Int, val title: String, val lines: List<String>, val car: Boolean = false) {
+/** go: a dónde lleva su botón, "auto" o "funciones". Lo que se cuenta al actualizar. Para anunciar algo: una entrada arriba, con el número de compilación en que sale. */
+class News(val since: Int, val title: String, val lines: List<String>, val go: String? = null) {
     companion object {
         /** Función y no valor: el idioma puede cambiar. */
         fun all() = listOf(
+            News(26, tr("Ventas en vivo", "Live sales"), listOf(
+                tr("Un widget con lo que llevas hoy, comparado con la semana pasada a la misma hora. Tócalo para ver pagos, productos y gastos.", "A widget with today's sales against last week at the same time. Tap it for payments, products and expenses."),
+                tr("Pregúntale a tu tienda desde la consola: /ventas ¿qué se vendió más ayer?", "Ask your store from the console: /sales what sold the most yesterday?"),
+                tr("Nueva página \"funciones\": enciende solo lo que uses. Ventas viene apagado.", "New \"features\" page: turn on only what you use. Sales starts off.")), "funciones"),
             News(23, tr("Modo auto, segunda vuelta", "Car mode, second lap"), listOf(
                 tr("El mapa ya puede quedarse en horizontal aunque el teléfono tenga bloqueado el giro: activa \"girar también el mapa\".", "The map can now stay in landscape even if your phone's rotation is locked: turn on \"rotate the map too\"."),
                 tr("Tus destinos arrancan la navegación mejor si eliges su dirección exacta: tócalos una vez en ajustes.", "Your places start navigating more reliably with an exact address: tap each one once in settings."),
                 tr("Con la pantalla dividida en horizontal ya caben \"¿a dónde?\" y tus destinos.", "\"Where to?\" and your places now fit in landscape split screen."),
-                tr("Este cuadro: cada actualización te cuenta qué cambió.", "This box: each update tells you what changed.")), true),
+                tr("Este cuadro: cada actualización te cuenta qué cambió.", "This box: each update tells you what changed.")), "auto"),
             News(22, tr("Modo auto", "Car mode"), listOf(
-                tr("Al conectarte al Bluetooth de tu auto aparece una pantalla enorme con mapa y música.", "When you connect to your car's Bluetooth, a big screen with map and music shows up.")), true),
+                tr("Al conectarte al Bluetooth de tu auto aparece una pantalla enorme con mapa y música.", "When you connect to your car's Bluetooth, a big screen with map and music shows up.")), "auto"),
             News(21, tr("Una mano", "One hand"), listOf(tr("Acomoda el dial, las listas y los botones al alcance de tu pulgar.", "Put the dial, lists and buttons within reach of your thumb."))),
         )
         fun after(version: Int) = all().filter { it.since > version }

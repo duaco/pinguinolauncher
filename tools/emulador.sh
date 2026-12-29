@@ -142,6 +142,15 @@ sh_ am start -a android.intent.action.VIEW -d "'google.navigation:q=37.8199,-122
 sh_ dumpsys activity services $MAPS | grep -E 'ServiceRecord|isForeground=true' | grep -i -B1 'isForeground=true' | cut -c1-160 | sed 's/^/ dato  /'
 bt DISCONNECTED 4; [ "$(ajuste)" = "0,0" ] && ok "auto: el giro queda como estaba" || bad "auto: el giro quedó en $(ajuste)"; sh_ am force-stop $MAPS
 
+# ventas: con un punto de venta de mentira y la conexión ya hecha
+python3 tools/pos_falso.py 8098 & POS=$!
+V=/data/data/$PKG/shared_prefs/ventas.xml
+echo '<?xml version="1.0" encoding="utf-8" standalone="yes" ?><map><string name="url">http://10.0.2.2:8098</string><string name="who">Demo</string><string name="refresh">r</string><string name="pass">viejo</string><int name="uid" value="7" /></map>' > v.xml; adb push v.xml /data/local/tmp/v.xml >/dev/null
+sh_ "sed 's#<string name=\"panel\">[^<]*</string>##; s#</map>#<string name=\"extra.ventas\">sí</string><string name=\"panel\">[{\&quot;t\&quot;:\&quot;m\&quot;,\&quot;id\&quot;:\&quot;ventas\&quot;}]</string></map>#' $X > /data/local/tmp/p.xml; cat /data/local/tmp/p.xml > $X; cat /data/local/tmp/v.xml > $V; chown \$(stat -c %u:%g $X) $V; restorecon $V; kill -9 \$(pidof $PKG)"
+sh_ input keyevent KEYCODE_HOME; sleep 5; sh_ input swipe 900 900 150 900 150; sleep 6
+dump | grep -oE 'Sales: \$[0-9,]+, [0-9]+ tickets' | head -1 | grep . && ok "ventas: el widget trae los datos" || bad "ventas: el widget no trae datos: $(dump | grep -oE 'Sales: [^"]*' | head -1)"; shot 23-ventas 0
+tap '^Sales: '; sleep 4; dump | grep -q 'average ticket' && ok "ventas: abre el detalle" || bad "ventas: no abre el detalle"; shot 24-ventas-detalle 0; kill $POS
+
 sh_ am force-stop $PKG; sleep 5; echo "arranque: $(adb logcat -d | grep -oE "Displayed $PKG.*" | tail -1)"
 sh_ dumpsys meminfo $PKG | grep -E 'TOTAL PSS|TOTAL:' | head -1
 adb logcat -d -b crash > $OUT/crash.txt; adb logcat -d | grep -E "AndroidRuntime|$PKG" | tail -200 > $OUT/log.txt

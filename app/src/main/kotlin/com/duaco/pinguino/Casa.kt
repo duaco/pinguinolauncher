@@ -112,7 +112,7 @@ class Casa(ctx: Context) {
          * "192.168.1.5" → "http://192.168.1.5:8123"; "algo.ui.nabu.casa" → "https://algo.ui.nabu.casa".
          * Devuelve null si no es válida o si mandaría el token sin cifrar por internet.
          */
-        fun address(raw: String): String? {
+        fun address(raw: String, port: String = ":8123"): String? {
             val s = raw.trim().trimEnd('/')
             if (s.isEmpty() || s.any { it.isWhitespace() }) return null
             val typed = "://" in s
@@ -121,8 +121,8 @@ class Casa(ctx: Context) {
             if (u.userInfo != null) return null
             val scheme = if (typed) u.scheme.lowercase() else if (isPrivate(host)) "http" else "https"
             if (scheme != "https" && (scheme != "http" || !isPrivate(host))) return null
-            val port = if (u.port > 0) ":${u.port}" else if (!typed && scheme == "http") ":8123" else ""
-            return "$scheme://$host$port"
+            val at = if (u.port > 0) ":${u.port}" else if (!typed && scheme == "http") port else ""
+            return "$scheme://$host$at"
         }
 
         private fun isPrivate(h: String): Boolean {

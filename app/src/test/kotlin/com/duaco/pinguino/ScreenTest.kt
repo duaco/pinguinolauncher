@@ -375,7 +375,7 @@ class ScreenTest {
         }
         view("inicio"); a.pager.go(1, false); view("panel"); a.panel.scrollTo(0, 100000); view("panel-abajo"); a.pager.go(0, false)
         a.openDrawer(Repo.STAR, false); view("cajon"); a.drawer.input.setText("/"); view("comandos"); a.closeDrawer(false)
-        a.openSettings(); view("ajustes"); a.sheets.clear(); a.setHand(null); view("mano"); a.sheets.clear(); a.openCar(); view("auto"); a.sheets.clear(); a.showNews(0); view("novedades"); a.sheets.clear(); a.showHelp(); view("ayuda"); a.sheets.clear()
+        a.openSettings(); view("ajustes"); a.sheets.clear(); a.setHand(null); view("mano"); a.sheets.clear(); a.openCar(); view("auto"); a.sheets.clear(); a.showNews(0); view("novedades"); a.sheets.clear(); a.openExtras(); view("funciones"); a.sheets.clear(); a.showHelp(); view("ayuda"); a.sheets.clear()
         val k = Console(a)
         assertEquals(k.commands.size, k.commands.map { it.prefix }.toSet().size)
         for (q in listOf("/", "@", "#", "?", "+") + k.commands.filter { it.needsArg && it.prefix != "pass" }.map { "/${it.prefix} " }) check(q, k.exact(q).flatMap { listOf(it.title, it.hint) })
@@ -439,12 +439,46 @@ class ScreenTest {
     @Test @Config(qualifiers = "es-rMX-w380dp-h305dp-night-560dpi") fun autoMediaBaja() = carShot("auto-7-media-baja")
     @Test @Config(qualifiers = "en-rUS-w400dp-h340dp-night-560dpi") fun autoMediaHorizontal() = carShot("auto-4-media-horizontal")
 
+    /** El mismo servidor de mentira que usa el emulador. */
+    private fun pos(test: (String) -> Unit) {
+        val root = File(System.getProperty("user.dir")!!).let { if (it.name == "app") it.parentFile else it }; val port = java.net.ServerSocket(0).use { it.localPort }
+        val p = ProcessBuilder("python3", root.resolve("tools/pos_falso.py").path, "$port").redirectErrorStream(true).start()
+        try { repeat(100) { if (runCatching { java.net.Socket("127.0.0.1", port).close() }.isFailure) Thread.sleep(50) }; test("http://127.0.0.1:$port") } finally { p.destroy(); App.ventas.forget() }
+    }
+    private fun login(url: String, pass: String): String? { var out: String? = "nada"; App.ventas.connect(url, "demo", pass) { out = it }; await("ventas") { out != "nada" }; return out }
+
+    @Test fun ventas() = pos { url ->
+        App.store.panel = listOf(Store.Item("m", "calendario")); start(); val v = App.ventas
+        assertTrue("apagado de fábrica", Modules.all.none { it.id == "ventas" } && Console(a).commands.none { it.prefix == "ventas" })
+        a.openExtras(); shot("ventas-0-funciones"); Extras.set("ventas", true); a.sheets.clear()
+        assertEquals("ventas", App.store.panel[0].id); a.pager.go(1, false); c.stop().restart().start().resume(); settle(); shot("ventas-1-conectar")
+        assertEquals("usuario o contraseña incorrectos", login(url, "mala")); assertFalse(v.ready)
+        assertNull(login(url, "demo")); await("hoy") { v.today != null && v.before != null && !v.loading }; shot("ventas-2-panel")
+        val t = v.today!!; assertTrue(t.total > 0 && t.payments.size == 3 && t.top[0].name.startsWith("Chocolate"))
+        val file = File(a.dataDir, "shared_prefs/ventas.xml").readText(); assertFalse("la contraseña no se guarda", file.contains("demo\"") || file.contains(">demo<"))
+        v.hidden = true; settle(); shot("ventas-3-ocultas"); v.hidden = false
+        // el pase caduca: se renueva solo
+        val p = a.getSharedPreferences(Ventas.FILE, 0); p.edit().putString("pass", "viejo").commit()
+        v.refresh(true); await("renovar") { !v.loading }; assertNull(v.problem); assertEquals("pase", p.getString("pass", ""))
+        val at = v.at; v.refresh(); assertFalse("no pregunta antes de tiempo", v.loading); assertEquals(at, v.at)
+        // detalle, periodos y preguntas
+        VentasUi(a.ui(), a).detail(); await("revisión") { texts(a.sheets).any { it.text == "Caja abierta desde ayer" } }; shot("ventas-4-detalle")
+        tap("7 días"); await("semana") { texts(a.sheets).any { it.text == "Efectivo" } }; shot("ventas-5-semana"); a.sheets.clear()
+        Console(a).exact("/ventas qué se vendió más")[0].run(); await("respuesta") { texts(a.sheets).any { it.text.startsWith("Hoy vas mejor") } }; shot("ventas-6-pregunta"); a.sheets.clear()
+        // cambió la contraseña
+        p.edit().putString("pass", "viejo").putString("refresh", "otro").commit(); v.refresh(true); await("vencida") { !v.loading }; assertEquals("vuelve a iniciar sesión", v.problem); shot("ventas-7-vencida")
+        assertFalse(App.store.export().contains("127.0.0.1"))
+        Extras.set("ventas", false); assertTrue(App.store.panel.none { it.id == "ventas" }); assertTrue("apagar no borra la conexión", v.ready)
+        Extras.set("auto", false); App.store.carDevices = mapOf("AA" to "SYNC"); CarReceiver().onReceive(a, Intent(android.bluetooth.BluetoothDevice.ACTION_ACL_CONNECTED).putExtra("prueba", "AA")); assertFalse(Car.on)
+        Extras.set("auto", true); App.store.carDevices = emptyMap()
+    }
+
     @Test fun novedadesAlActualizar() {
         start(); assertEquals("recién instalado no hay nada que contar", 0, a.sheets.childCount)
         App.store.newsFrom = 22; c.pause().resume(); shot("novedades"); assertTrue(texts(a.sheets).any { it.text == "Modo auto, segunda vuelta" }); assertFalse(texts(a.sheets).any { it.text == "Una mano" })
         c.newIntent(Intent()); assertEquals(0, a.sheets.childCount); c.pause().resume(); assertEquals("el botón de inicio no las da por vistas", 1, a.sheets.childCount)
         tap("entendido"); assertEquals(0, App.store.newsFrom); c.pause().resume(); assertEquals(0, a.sheets.childCount)
-        App.store.newsFrom = 20; c.pause().resume(); shot("novedades-todas"); tap("modo auto →"); assertEquals(0, App.store.newsFrom); assertTrue(texts(a.sheets).any { it.text == "girar también el mapa" })
+        App.store.newsFrom = 20; c.pause().resume(); shot("novedades-todas"); tap("funciones →"); assertEquals(0, App.store.newsFrom); assertTrue(texts(a.sheets).any { it.text == "modo auto" })
     }
 
     @Test fun autoGiraElTelefonoYLoDejaIgual() {
