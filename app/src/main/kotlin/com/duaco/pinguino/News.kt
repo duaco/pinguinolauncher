@@ -5,6 +5,10 @@ class News(val since: Int, val title: String, val lines: List<String>, val go: S
     companion object {
         /** Función y no valor: el idioma puede cambiar. */
         fun all() = listOf(
+            News(28, tr("Sudoku y notas a mano", "Sudoku and handwritten notes"), listOf(
+                tr("Un sudoku nuevo cada día, el mismo para todos. Con el S Pen escribes el número en la casilla y aprende tu letra.", "A new sudoku every day, the same for everyone. With the S Pen you write the digit in the cell, and it learns your handwriting."),
+                tr("Notas a mano: escribe directo en el panel, y pásalas a texto con tu IA.", "Handwritten notes: write right on the panel, and turn them into text with your AI."),
+                tr("Las dos vienen apagadas: enciéndelas en funciones. También sirven con el dedo.", "Both start off: turn them on in features. They work with a finger too.")), "funciones"),
             News(26, tr("Ventas en vivo", "Live sales"), listOf(
                 tr("Un widget con lo que llevas hoy, comparado con la semana pasada a la misma hora. Tócalo para ver pagos, productos y gastos.", "A widget with today's sales against last week at the same time. Tap it for payments, products and expenses."),
                 tr("Pregúntale a tu tienda desde la consola: /ventas ¿qué se vendió más ayer?", "Ask your store from the console: /sales what sold the most yesterday?"),

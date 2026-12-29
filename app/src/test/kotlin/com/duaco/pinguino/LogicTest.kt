@@ -93,4 +93,25 @@ class LogicTest {
         val l = Life(5, 5); l.seed(1); repeat(3) { l.step() }
         assertEquals(25, l.cells.size)
     }
+
+    @Test fun sudokuConUnaSolaSalida() {
+        for (level in 0..3) for (seed in 1L..4L) {
+            val t = System.nanoTime(); val g = SudokuRules.make(level, seed); val ms = (System.nanoTime() - t) / 1_000_000
+            assertEquals("nivel $level semilla $seed", 1, SudokuRules.solve(g.copyOf(), 2))
+            assertArrayEquals("misma semilla, mismo sudoku", g, SudokuRules.make(level, seed))
+            assertEquals(level < 3, SudokuRules.gentle(g))
+            println("sudoku nivel $level: ${g.count { it > 0 }} pistas, $ms ms")
+        }
+        val g = Game(0, 5, SudokuRules.make(0, 9)); val i = g.given.indexOf(0); val p = SudokuRules.peers[i].first { g.given[it] == 0 }; val d = g.solution[i]
+        assertTrue(g.mark(p, d)); assertTrue(g.put(i, d)); assertEquals("el vecino deja de anotarlo", 0, g.marks[p]); g.undo(); assertEquals(1 shl d, g.marks[p]); assertEquals(0, g.cells[i])
+        assertFalse("las dadas no se tocan", g.put(g.given.indexOfFirst { it > 0 }, 1))
+        val r = Game.load(g.save())!!; assertArrayEquals(g.cells, r.cells); assertArrayEquals(g.marks, r.marks); assertArrayEquals(g.solution, r.solution); assertNull(Game.load("basura"))
+        while (!g.done) g.hint(-1); assertFalse(g.put(i, 0))
+    }
+
+    @Test fun hojaVaYVuelve() {
+        val s = Sheet(7, "líneas"); s.strokes += Stroke(1, .006f, floatArrayOf(.1f, .2f, .5f, .3f, .4f, 1f)); s.strokes += Stroke(0, .011f, floatArrayOf(.5f, 3.25f, .2f))
+        val r = Sheet.read(7, s.write() + "0 x dañado\n", 9); assertEquals("líneas", r.paper); assertEquals(2, r.strokes.size); assertEquals(s.write(), r.write())
+        assertTrue(r.strokes[0].near(.2f, .3f, .01f)); assertFalse(r.strokes[0].near(.3f, .2f, .02f)); assertEquals(3.25f, r.bottom, .001f)
+    }
 }

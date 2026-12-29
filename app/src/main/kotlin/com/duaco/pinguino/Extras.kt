@@ -7,6 +7,8 @@ class Extra(val id: String, val name: String, val about: String, val std: Boolea
 object Extras {
     val all get() = listOf(
         Extra("ventas", tr("ventas", "sales"), tr("las de tu punto de venta, en vivo, y preguntas sobre ellas", "live numbers from your point of sale, and questions about them"), false, true),
+        Extra("sudoku", "sudoku", tr("uno nuevo cada día, y los que quieras. con s pen, escribes los números", "a new one every day, plus as many as you like. with an s pen, you write the numbers"), false, true),
+        Extra("notas", tr("notas a mano", "handwritten notes"), if (Pen.here) tr("escribe con el s pen, incluso directo en el panel", "write with the s pen, even right on the panel") else tr("dibuja y apunta con el dedo", "draw and jot with your finger"), false, true),
         Extra("casa", shown("casa"), tr("tus dispositivos de home assistant", "your home assistant devices"), true, true),
         Extra("auto", tr("modo auto", "car mode"), tr("mapa y música al conectar tu auto", "map and music when your car connects"), true, false),
     )

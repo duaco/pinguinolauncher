@@ -47,6 +47,9 @@ interface Shell {
     fun car()
     /** Pregunta por la tienda, o null para ver el detalle. */
     fun sales(q: String?)
+    /** null = el de hoy; -1 = el que dejaste; si no, uno nuevo de ese nivel. */
+    fun sudoku(level: Int?)
+    fun sketch(new: Boolean)
     fun chance(coin: Boolean)
     fun update()
     fun setClock(id: String)
@@ -118,6 +121,11 @@ class Console(private val sh: Shell) {
                 ?.let { t -> t.tap?.let { o -> Action("${t.name}: ${o.text}", shown("casa")) { sh.house(t, o) } } } },
         Command("ventas|sales", tr("mira o pregunta por tu tienda", "see or ask about your store"), choices = { listOf(tr("ver detalle", "see details")) + VentasUi.questions() }, extra = "ventas") { a ->
             if (a == tr("ver detalle", "see details")) Action(a, shown("ventas")) { sh.sales(null) } else Action(a, tr("a tu punto de venta", "to your point of sale")) { sh.sales(a) } },
+        Command("sudoku", tr("el de hoy o uno nuevo", "today's or a new one"), choices = { listOf(tr("hoy", "today")) + App.sudoku.levels }, extra = "sudoku") { a ->
+            val i = App.sudoku.levels.indexOfFirst { normalize(it).startsWith(normalize(a)) }
+            if (tr("hoy", "today").startsWith(normalize(a))) Action(tr("el de hoy", "today's"), "sudoku") { sh.sudoku(null) } else if (i >= 0) Action(App.sudoku.levels[i], tr("sudoku nuevo", "new sudoku")) { sh.sudoku(i) } else null },
+        Command("notas|notes", tr("escribe a mano", "write by hand"), choices = { listOf(tr("nueva", "new"), tr("todas", "all")) }, extra = "notas") { a ->
+            if (tr("nueva", "new").startsWith(normalize(a))) Action(tr("nota nueva", "new note"), tr("a mano", "by hand")) { sh.sketch(true) } else if (tr("todas", "all").startsWith(normalize(a))) Action(tr("todas las notas", "all notes"), tr("a mano", "by hand")) { sh.sketch(false) } else null },
         // pingüino
         Command("tema|theme", tr("cambia los colores", "changes the colors"), choices = { Theme.all.map { shown(it.id) } }) { a -> Theme.all.firstOrNull { shown(it.id).startsWith(normalize(a)) }?.let { t -> Action(shown(t.id), tr("tema", "theme")) { sh.setTheme(t.id) } } },
         Command("reloj|clock", tr("cambia la carátula", "changes the clock face"), choices = { Clocks.all.map { shown(it.id) } }) { a -> Clocks.all.firstOrNull { shown(it.id).startsWith(normalize(a)) }?.let { d -> Action(shown(d.id), tr("reloj", "clock")) { sh.setClock(d.id) } } },

@@ -27,6 +27,8 @@ interface Desk {
     /** kind: variación de InputType (dirección, contraseña…); 0 = texto normal. */
     fun ask(title: String, initial: String, kind: Int = 0, done: (String) -> Unit)
     fun menu(title: String, items: List<Sheets.Item>)
+    fun stage(v: android.view.View)
+    fun back()
     fun page(title: String, build: (android.widget.LinearLayout, redraw: () -> Unit) -> Unit)
 }
 
@@ -65,6 +67,8 @@ object Modules {
     /** Los de funciones apagadas ni se ofrecen ni se muestran. */
     val all get() = listOf(
         Def("ventas", tr("tu punto de venta, en vivo", "your point of sale, live"), ::VentasModule),
+        Def("sudoku", tr("el de hoy, con tu avance", "today's, with your progress"), ::SudokuModule),
+        Def("notas", tr("una hoja para escribir a mano", "a sheet to write on by hand"), ::NotasModule),
         Def("calendario", tr("el mes en curso", "this month"), ::MonthModule),
         Def("casa", "home assistant", ::CasaModule),
         Def("nido", tr("un guijarro al día", "a pebble a day"), ::NestModule),

@@ -12,6 +12,7 @@ class App : Application() {
         repo = Repo(this)
         casa = Casa(this)
         ventas = Ventas(this)
+        sudoku = Sudoku(this)
         updates = Updates(this)
         host = AppWidgetHost(this, HOST_ID)
         audio = getSystemService(android.media.AudioManager::class.java)
@@ -25,6 +26,9 @@ class App : Application() {
         lateinit var repo: Repo
         lateinit var casa: Casa
         lateinit var ventas: Ventas
+        lateinit var sudoku: Sudoku
+        /** Se leen del disco la primera vez que hacen falta. */
+        val notas by lazy { Notas(me) }
         lateinit var updates: Updates
         lateinit var host: AppWidgetHost
         lateinit var audio: android.media.AudioManager

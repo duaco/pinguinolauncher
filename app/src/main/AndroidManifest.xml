@@ -94,6 +94,9 @@
             </intent-filter>
         </service>
 
+        <!-- Presta la imagen de una nota a la app a la que la compartas -->
+        <provider android:name=".ShareProvider" android:authorities="${applicationId}.compartir" android:exported="false" android:grantUriPermissions="true" />
+
         <receiver android:name=".FocusReceiver" android:exported="false" />
         <receiver android:name=".UpdateReceiver" android:exported="false" />
         <!-- exported: las avisa el servicio de Bluetooth; ninguna otra app puede mandar estas acciones -->

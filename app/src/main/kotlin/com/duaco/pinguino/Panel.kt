@@ -65,7 +65,7 @@ class Panel(private val ui: Ui, private val desk: Desk, private val onAdd: () ->
         }
         override fun dispatchTouchEvent(e: MotionEvent): Boolean {
             when (e.actionMasked) {
-                MotionEvent.ACTION_DOWN -> { fired = false; x0 = e.x; y0 = e.y; postDelayed(long, ViewConfiguration.getLongPressTimeout().toLong()) }
+                MotionEvent.ACTION_DOWN -> { fired = false; x0 = e.x; y0 = e.y; if (!((item.id == "notas") && Pen.writes(e))) postDelayed(long, ViewConfiguration.getLongPressTimeout().toLong()) }
                 MotionEvent.ACTION_MOVE -> if (abs(e.x - x0) + abs(e.y - y0) > ui.dp(10)) removeCallbacks(long)
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> removeCallbacks(long)
             }

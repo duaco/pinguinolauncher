@@ -154,6 +154,7 @@ class HomeActivity : Activity(), Shell, Desk {
 
     // ── ciclo de vida: con la pantalla apagada no corre nada ──
     override fun onStart() { super.onStart(); App.host.startListening(); if (panelStale || shownPanel != App.store.panel) loadPanel() }
+    private var pulling = false
     private var shownPanel: List<Store.Item>? = null
     override fun onStop() { super.onStop(); runCatching { App.host.stopListening() } }
     override fun onResume() {
@@ -164,13 +165,14 @@ class HomeActivity : Activity(), Shell, Desk {
             addAction(Intent.ACTION_TIME_TICK); addAction(Intent.ACTION_TIME_CHANGED); addAction(Intent.ACTION_TIMEZONE_CHANGED)
             addAction(Intent.ACTION_POWER_CONNECTED); addAction(Intent.ACTION_POWER_DISCONNECTED)
         })
+        if (Extras.on("notas") && Pen.here) registerReceiver(pulled, Pen.Pulled.filter, RECEIVER_EXPORTED).also { pulling = true }
         paintBars(window, ui.t)
         refresh()
         App.updates.resumed(this); App.updates.daily { home.refresh() }
         redrawCar?.invoke() // vuelves de dar un permiso
         if (App.store.newsFrom > 0 && !Car.on && sheets.childCount == 0) showNews(App.store.newsFrom)
     }
-    override fun onPause() { super.onPause(); NotifService.listener = null; unregisterReceiver(minute); home.removeCallbacks(second) }
+    override fun onPause() { super.onPause(); NotifService.listener = null; unregisterReceiver(minute); if (pulling) { pulling = false; unregisterReceiver(pulled) }; home.removeCallbacks(second) }
     override fun onDestroy() { App.repo.unlisten(appsChanged); super.onDestroy() }
 
     override fun onNewIntent(i: Intent) { super.onNewIntent(i); sheets.clear(); closeDrawer(false); tune.visibility = View.INVISIBLE; pager.go(0) }
@@ -315,6 +317,13 @@ class HomeActivity : Activity(), Shell, Desk {
     override fun chance(coin: Boolean) { drawer.stay = true; drawer.hideKeys(); sheets.stage(Chance(ui, coin)) }
     override fun car() { App.store.carNow = ""; Car.enter(this) }
     override fun sales(q: String?) { drawer.stay = true; drawer.hideKeys(); VentasUi(ui, this).run { if (q == null) open() else chat(q) } }
+    override fun sudoku(level: Int?) { drawer.stay = true; drawer.hideKeys(); SudokuUi(ui, this).open(level) }
+    override fun sketch(new: Boolean) { drawer.stay = true; drawer.hideKeys(); NotasUi(ui, this).run { if (new) edit() else list() } }
+    /** Sacaste el S Pen con el inicio a la vista. */
+    private val pulled = Pen.Pulled { if (sheets.childCount == 0 && !Car.on) when (App.notas.pull) { "nota" -> if (Extras.on("notas")) sketch(true); "sudoku" -> if (Extras.on("sudoku")) sudoku(null) } }
+    override fun dispatchTouchEvent(e: android.view.MotionEvent): Boolean { val f = Pen.fix(e) ?: return super.dispatchTouchEvent(e); return super.dispatchTouchEvent(f).also { f.recycle() } }
+    override fun stage(v: View) = sheets.stage(v)
+    override fun back() { sheets.back() }
     override fun showHidden() { drawer.showHidden() }
     override fun toggleTorch() {
         runCatching {
@@ -408,6 +417,8 @@ class HomeActivity : Activity(), Shell, Desk {
             c.addView(ui.tv(e.about, 13f, ui.t.dim).apply { maxLines = 3 }, lp(MATCH, WRAP, b = ui.dp(4)))
             if (on) when (e.id) {
                 "ventas" -> link(c, tr("configurar", "set up"), if (App.ventas.ready) "→" else tr("conectar", "connect"), !App.ventas.ready) { VentasUi(ui, this).open() }
+                "sudoku" -> link(c, tr("jugar", "play"), "→") { sudoku(null) }
+                "notas" -> link(c, tr("ver y ajustar", "see and set up"), "→") { sketch(false) }
                 "auto" -> link(c, tr("configurar", "set up"), "→") { openCar() }
             }
         }

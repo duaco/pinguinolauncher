@@ -375,7 +375,7 @@ class ScreenTest {
         }
         view("inicio"); a.pager.go(1, false); view("panel"); a.panel.scrollTo(0, 100000); view("panel-abajo"); a.pager.go(0, false)
         a.openDrawer(Repo.STAR, false); view("cajon"); a.drawer.input.setText("/"); view("comandos"); a.closeDrawer(false)
-        a.openSettings(); view("ajustes"); a.sheets.clear(); a.setHand(null); view("mano"); a.sheets.clear(); a.openCar(); view("auto"); a.sheets.clear(); a.showNews(0); view("novedades"); a.sheets.clear(); a.openExtras(); view("funciones"); a.sheets.clear(); a.showHelp(); view("ayuda"); a.sheets.clear()
+        a.openSettings(); view("ajustes"); a.sheets.clear(); a.setHand(null); view("mano"); a.sheets.clear(); a.openCar(); view("auto"); a.sheets.clear(); a.showNews(0); view("novedades"); a.sheets.clear(); a.openExtras(); view("funciones"); a.sheets.clear(); Extras.set("sudoku", true); Extras.set("notas", true); NotasUi(a.ui(), a).list(); view("notas"); NotasUi(a.ui(), a).edit(); view("hoja"); a.sheets.clear(); SudokuUi(a.ui(), a).open(); await("sudoku") { find(a.sheets, SudokuBoard::class.java) != null }; view("sudoku"); a.sheets.clear(); a.showHelp(); view("ayuda"); a.sheets.clear()
         val k = Console(a)
         assertEquals(k.commands.size, k.commands.map { it.prefix }.toSet().size)
         for (q in listOf("/", "@", "#", "?", "+") + k.commands.filter { it.needsArg && it.prefix != "pass" }.map { "/${it.prefix} " }) check(q, k.exact(q).flatMap { listOf(it.title, it.hint) })
@@ -471,6 +471,73 @@ class ScreenTest {
         Extras.set("ventas", false); assertTrue(App.store.panel.none { it.id == "ventas" }); assertTrue("apagar no borra la conexión", v.ready)
         Extras.set("auto", false); App.store.carDevices = mapOf("AA" to "SYNC"); CarReceiver().onReceive(a, Intent(android.bluetooth.BluetoothDevice.ACTION_ACL_CONNECTED).putExtra("prueba", "AA")); assertFalse(Car.on)
         Extras.set("auto", true); App.store.carDevices = emptyMap()
+    }
+
+    // ── lápiz ──
+    private fun pen(v: View, ink: List<FloatArray>, button: Boolean = false, tool: Int = MotionEvent.TOOL_TYPE_STYLUS) { for (s in ink) {
+        val t = SystemClock.uptimeMillis(); val n = s.size / 2
+        fun ev(act: Int, i: Int) { val e = MotionEvent.obtain(t, t + i * 4L, act, 1, arrayOf(MotionEvent.PointerProperties().apply { id = 0; toolType = tool }), arrayOf(MotionEvent.PointerCoords().apply { x = s[i * 2]; y = s[i * 2 + 1]; pressure = .3f + .5f * i / n }), 0, if (button) MotionEvent.BUTTON_STYLUS_PRIMARY else 0, 1f, 1f, 0, 0, android.view.InputDevice.SOURCE_STYLUS, 0); v.dispatchTouchEvent(e); e.recycle() }
+        ev(MotionEvent.ACTION_DOWN, 0); for (i in 1 until n) ev(MotionEvent.ACTION_MOVE, i); ev(MotionEvent.ACTION_UP, n - 1)
+    } }
+    private fun <T : View> find(root: View, k: Class<T>): T? = if (k.isInstance(root)) k.cast(root) else (root as? android.view.ViewGroup)?.let { g -> (0 until g.childCount).firstNotNullOfOrNull { find(g.getChildAt(it), k) } }
+    /** Números que escribió gente de verdad y que la red no vio al entrenar: cifra y 8 puntos, con y hacia arriba. */
+    private val people get() = javaClass.getResource("/numeros.txt")!!.readText().trim().lines().map { l -> l.split(" ").map { it.toFloat() }.let { it[0].toInt() to it.drop(1).toFloatArray() } }
+    private fun at(p: FloatArray, x: Float, y: Float, size: Float) = FloatArray(16) { if (it % 2 == 0) x + (p[it] / 100 - .5f) * size * .65f else y + (.5f - p[it] / 100) * size }
+
+    @Test fun sudokuConLapiz() {
+        Pen.forced = true; Extras.set("sudoku", true); start(); shot("sudoku-0-inicio"); val st = App.sudoku
+        val good = people.count { (d, p) -> val l = listOf(at(p, 50f, 50f, 60f)); assertFalse("no es garabato", Digits.scribble(l)); Digits.read(l, emptyList()) == d }
+        println("números leídos: $good de ${people.size}"); assertTrue("$good de ${people.size}", good >= people.size * .97)
+        Console(a).exact("/sudoku hoy")[0].run(); await("armado") { find(a.sheets, SudokuBoard::class.java) != null }; settle(); shot("sudoku-1-hoy")
+        val b = find(a.sheets, SudokuBoard::class.java)!!; val g = b.game; val s = b.width / 9f; val head = b.height - b.width; assertEquals(st.today(), g.day)
+        fun x(i: Int) = (i % 9 + .5f) * s
+        fun y(i: Int) = head + (i / 9 + .5f) * s
+        fun sample(d: Int) = people.filter { it.first == d }.map { it.second }.first { Digits.read(listOf(at(it, 50f, 50f, 60f)), emptyList()) == d }
+        val free = (0..80).filter { g.given[it] == 0 }; val i = free[0]; val d = g.solution[i]
+        pen(b, listOf(at(sample(d), x(i), y(i), s * .7f))); shot("sudoku-2-tinta"); b.readInk(); assertEquals("leyó el número en su casilla", d, g.cells[i])
+        // chiquito = anotación; la siguiente casilla cierra la anterior sin esperar
+        val j = free[3]; val k = free.last(); pen(b, listOf(at(sample(5), x(j), y(j), s * .3f))); pen(b, listOf(at(sample(7), x(k), y(k), s * .8f))); assertEquals(1 shl 5, g.marks[j]); b.readInk(); assertEquals(7, g.cells[k])
+        // garabato y botón borran
+        pen(b, listOf(FloatArray(40) { if (it % 2 == 0) x(k) + (if (it / 2 % 2 == 0) -.3f else .3f) * s else y(k) - .2f * s + it * s * .01f })); b.readInk(); assertEquals("garabato", 0, g.cells[k])
+        pen(b, listOf(floatArrayOf(x(i), y(i), x(i) + 2, y(i))), button = true); assertEquals("botón", 0, g.cells[i])
+        // aprende: escribo algo raro, lo corrijo y la próxima lo sabe
+        val odd = floatArrayOf(-.3f, .3f, 0f, -.3f, .3f, .3f, -.3f, 0f, .3f, 0f); fun odd(c: Int) = listOf(FloatArray(10) { if (it % 2 == 0) x(c) + odd[it] * s else y(c) + odd[it] * s })
+        pen(b, odd(i)); b.readInk(); val was = g.cells[i]; val real = if (was == 4) 6 else 4; b.type(real); assertEquals(real, g.cells[i]); pen(b, odd(k)); b.readInk(); assertEquals("aprendió tu letra", real, g.cells[k]); assertEquals(1, Sudoku(a).letters.size)
+        b.type(0); b.pick(i); b.type(0); b.type(if (d == 9) 1 else d + 1); st.strict = true; b.pick(j); b.invalidate(); shot("sudoku-3-errores"); b.pick(i); b.type(0)
+        // se guarda y se termina
+        assertEquals(g.save().substringBeforeLast(" "), Game.load(a.getSharedPreferences("sudoku", 0).getString("hoy", "")!!)!!.save().substringBeforeLast(" "))
+        for (c in free) if (g.cells[c] != g.solution[c]) { b.pick(c); b.type(g.solution[c]) }
+        assertTrue(g.done); assertEquals(1, st.streak); settle(); shot("sudoku-4-resuelto"); assertTrue(texts(a.sheets).any { it.text.startsWith("resuelto en") })
+        a.sheets.clear(); a.pager.go(1, false); c.stop().restart().start().resume(); settle(); shot("sudoku-5-panel")
+        Console(a).exact("/sudoku experto")[0].run(); await("experto") { find(a.sheets, SudokuBoard::class.java)?.game?.level == 3 }; shot("sudoku-6-experto"); assertEquals(1, st.wins.size)
+        Extras.set("sudoku", false); Pen.forced = null
+    }
+
+    @Test fun notasAMano() {
+        Pen.forced = true; Extras.set("notas", true); start(); val n = App.notas
+        fun wave(x: Float, y: Float, w: Float, k: Int = 60) = FloatArray(k * 2) { val t = it / 2 / k.toFloat(); if (it % 2 == 0) x + w * t else y + kotlin.math.sin(t * 30).toFloat() * w * .06f }
+        a.pager.go(1, false); settle(); shot("notas-0-panel-vacio")
+        val m = find(a.pager, NotasModule::class.java)!!; val w = m.width.toFloat()
+        // directo en el widget, sin que salga el menú de mover
+        pen(m, listOf(wave(w * .1f, w * .3f, w * .6f), wave(w * .1f, w * .45f, w * .4f))); ShadowLooper.idleMainLooper(900, java.util.concurrent.TimeUnit.MILLISECONDS); assertEquals(0, a.sheets.childCount); assertEquals(2, n.front!!.strokes.size); shot("notas-1-panel")
+        Console(a).exact("/notas nueva")[0].run(); settle(); val v = find(a.sheets, InkView::class.java)!!; val vw = v.width.toFloat(); assertFalse("con lápiz, el dedo no pinta", v.finger)
+        pen(v, listOf(wave(vw * .1f, vw * .2f, vw * .8f))); v.writer.color = 1; v.writer.width = .011f; pen(v, listOf(wave(vw * .1f, vw * .45f, vw * .5f))); v.writer.color = 2; v.writer.width = .0035f; pen(v, listOf(wave(vw * .2f, vw * .7f, vw * .3f)))
+        assertEquals(3, v.sheet.strokes.size); shot("notas-2-hoja")
+        SystemClock.setCurrentTimeMillis(SystemClock.uptimeMillis() + 2000); pen(v, listOf(wave(vw * .1f, vw * .9f, vw * .5f)), tool = MotionEvent.TOOL_TYPE_FINGER); assertEquals(3, v.sheet.strokes.size)
+        val e = FloatArray(60) { if (it % 2 == 0) vw * .21f else vw * (.58f + it * .003f) }; pen(v, listOf(e), button = true); assertEquals("el botón borra", 2, v.sheet.strokes.size); v.writer.undo(); assertEquals(3, v.sheet.strokes.size)
+        // Samsung manda acciones propias con el botón presionado
+        for (act in listOf(211, 213, 212)) { val o = MotionEvent.obtain(1, 2, act, 5f, 5f, 0); assertEquals(mapOf(211 to 0, 213 to 2, 212 to 1)[act], Pen.fix(o)!!.action) }; assertNull(Pen.fix(MotionEvent.obtain(1, 2, MotionEvent.ACTION_DOWN, 5f, 5f, 0)))
+        // se queda en disco
+        n.flush(); assertEquals(v.sheet.write(), Notas(a).all.first { it.id == v.sheet.id }.write()); assertEquals(2, Notas(a).all.size)
+        // compartir: solo la imagen y solo con permiso
+        tap("…"); shot("notas-3-menu"); tap("compartir imagen"); var i: Intent? = null; await("imagen") { shadowOf(a).nextStartedActivity?.also { i = it } != null }
+        val send = i!!.getParcelableExtra<Intent>(Intent.EXTRA_INTENT)!!; val uri = send.getParcelableExtra<android.net.Uri>(Intent.EXTRA_STREAM)!!; val prov = org.robolectric.Robolectric.setupContentProvider(ShareProvider::class.java, "${a.packageName}.compartir")
+        val img = android.graphics.BitmapFactory.decodeStream(android.os.ParcelFileDescriptor.AutoCloseInputStream(prov.openFile(uri, "r"))); assertEquals(1440, img.width); assertTrue(runCatching { prov.openFile(android.net.Uri.parse("content://x/..%2F..%2Fshared_prefs%2Fventas.xml"), "r") }.isFailure)
+        File("../shots").let { d -> if (d.exists()) File(d, "notas-4-imagen.png").outputStream().use { img.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) } }
+        a.sheets.back(); NotasUi(a.ui(), a).list(); shot("notas-5-todas")
+        // una hoja en blanco no se guarda; sin lápiz, el dedo dibuja
+        Pen.forced = false; NotasUi(a.ui(), a).edit(); settle(); val f = find(a.sheets.getChildAt(a.sheets.childCount - 1), InkView::class.java)!!; pen(f, listOf(wave(50f, 300f, 400f)), tool = MotionEvent.TOOL_TYPE_FINGER); assertEquals(1, f.sheet.strokes.size); f.writer.undo(); a.sheets.clear(); settle(); assertEquals(2, n.all.size)
+        n.all.toList().forEach { n.drop(it) }; n.flush(); assertEquals(0, Notas(a).all.size); Extras.set("notas", false); Pen.forced = null
     }
 
     @Test fun novedadesAlActualizar() {
