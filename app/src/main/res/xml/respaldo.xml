@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Ni el token de Home Assistant ni el pase del punto de venta salen del teléfono. -->
+<!-- Ni las claves de tu IA, ni el token de Home Assistant, ni el pase del punto de venta salen del teléfono. -->
 <data-extraction-rules>
-    <cloud-backup><exclude domain="sharedpref" path="casa.xml" /><exclude domain="sharedpref" path="ventas.xml" /></cloud-backup>
-    <device-transfer><exclude domain="sharedpref" path="casa.xml" /><exclude domain="sharedpref" path="ventas.xml" /></device-transfer>
+    <cloud-backup><exclude domain="sharedpref" path="casa.xml" /><exclude domain="sharedpref" path="ventas.xml" /><exclude domain="sharedpref" path="ia.xml" /></cloud-backup>
+    <device-transfer><exclude domain="sharedpref" path="casa.xml" /><exclude domain="sharedpref" path="ventas.xml" /><exclude domain="sharedpref" path="ia.xml" /></device-transfer>
 </data-extraction-rules>

@@ -114,4 +114,19 @@ class LogicTest {
         val r = Sheet.read(7, s.write() + "0 x dañado\n", 9); assertEquals("líneas", r.paper); assertEquals(2, r.strokes.size); assertEquals(s.write(), r.write())
         assertTrue(r.strokes[0].near(.2f, .3f, .01f)); assertFalse(r.strokes[0].near(.3f, .2f, .02f)); assertEquals(3.25f, r.bottom, .001f)
     }
+
+    @org.junit.Test fun horariosDePerfil() {
+
+        org.junit.Assert.assertEquals(540 to 1080, Profiles.hours("9-18")); org.junit.Assert.assertEquals(1350 to 420, Profiles.hours("22:30 a 7")); org.junit.Assert.assertEquals(540 to 1020, Profiles.hours("9am - 5pm")); org.junit.Assert.assertNull(Profiles.hours("9")); org.junit.Assert.assertNull(Profiles.hours("9-9")); org.junit.Assert.assertNull(Profiles.hours("hola a 7"))
+        org.junit.Assert.assertEquals(setOf(1, 3, 5), Profiles.days("lun, mié y vie")); org.junit.Assert.assertNull(Profiles.days("nunca"))
+        fun at(d: Int, h: Int, m: Int = 0) = java.time.LocalDateTime.of(2027, 1, 3 + d, h, m) // 4 de enero de 2027: lunes = 1
+        val work = Profile("t", "trabajo", (1..5).toSet(), 540, 1080); val night = Profile("n", "noche", setOf(5), 1320, 420)
+        org.junit.Assert.assertTrue(work.covers(at(1, 9))); org.junit.Assert.assertFalse(work.covers(at(1, 18))); org.junit.Assert.assertFalse(work.covers(at(6, 12)))
+        org.junit.Assert.assertTrue(night.covers(at(5, 23))); org.junit.Assert.assertTrue("sigue en la madrugada", night.covers(at(6, 6, 59))); org.junit.Assert.assertFalse(night.covers(at(6, 7))); org.junit.Assert.assertFalse("la madrugada del viernes es del jueves", night.covers(at(5, 3)))
+        org.junit.Assert.assertEquals("lun–vie 9–18", Profiles.text(work)); org.junit.Assert.assertFalse(Profile("x", "x").covers(at(1, 0)))
+    }
+    @org.junit.Test fun ordenesDeLaIa() {
+        val r = "Va:\n▶ /a 7:00\n▶ `+ comprar leche`\n**listo**\n▶ borra todo"
+        org.junit.Assert.assertEquals(listOf("/a 7:00", "+ comprar leche"), ChatUi.orders(r)); org.junit.Assert.assertEquals("Va:\nlisto", ChatUi.clean(r))
+    }
 }

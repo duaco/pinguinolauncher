@@ -13,6 +13,7 @@ val uiLocale: Locale get() = Locale.getDefault().let { val l = if (spanish) "es"
 /** Nombre visible de un identificador guardado (tema, reloj, módulo, opción). Lo guardado no cambia con el idioma. */
 fun shown(id: String) = if (spanish) id else ENGLISH[id] ?: id
 private val ENGLISH = mapOf(
+    "aquí" to "here", "su app" to "its app", "favoritos" to "favorites", "aspecto" to "look", "apps ocultas" to "hidden apps", "gestos" to "gestures", "una mano" to "one hand", "perfiles" to "profiles",
     "sí" to "yes", "luz" to "light", "foco" to "focus", "ia" to "ai",
     "papel" to "paper", "hielo" to "ice", "humo" to "smoke", "emperador" to "emperor", "fosforo" to "phosphor", "ambar" to "amber",
     "matriz" to "matrix", "agujas" to "hands", "cinta" to "tape", "palabras" to "words", "binario" to "binary",

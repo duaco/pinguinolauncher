@@ -141,6 +141,12 @@ class WidgetFlow(private val act: Activity) {
     }
 
     companion object {
+        /** Suelta los widgets de Android que ya no están en ningún panel, ni en el de otro perfil. */
+        fun sweep() = free(runCatching { App.host.appWidgetIds.map { "$it" } }.getOrDefault(emptyList()))
+        /** Solo estos: otro recién quitado todavía se puede recuperar. */
+        fun free(ids: List<String>) { val used = widgets(App.store.panel) + Profiles.list.flatMap(::widgets); for (id in ids) if (id !in used) runCatching { App.host.deleteAppWidgetId(id.toInt()) } }
+        fun widgets(l: List<Store.Item>) = l.filter { it.type == "w" }.map { it.id }
+        fun widgets(p: Profile) = if (p.data.isNull("panel")) emptyList() else widgets(Store.items(p.data.getString("panel")))
         const val BIND = 71; const val CONF = 72
         /** Alto inicial en dp según lo que pide el widget. */
         fun save(act: Activity, id: Int) {

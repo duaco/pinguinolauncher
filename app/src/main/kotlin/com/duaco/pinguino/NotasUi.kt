@@ -124,7 +124,7 @@ class NotasUi(private val ui: Ui, private val desk: Desk) {
         key("–", tr("grosor", "thickness"), { false }) { w.width = sizes[(sizes.indexOf(w.width) + 1) % 3]; it.text = listOf("·", "–", "━")[sizes.indexOf(w.width)] }
         key("×", tr("borrador", "eraser"), { w.rubber }) { w.rubber = !w.rubber }
         key("←", tr("deshacer", "undo"), { false }) { w.undo() }
-        key("…", tr("más", "more"), { false }) { more(s, { w.stale() }, ink) { closeEditor(ink) } }
+        key("…", tr("más", "more"), { false }) { more(s, { w.stale() }, ink, closed) { closeEditor(ink) } }
         all.forEach { it() }
         val box = ui.col().apply {
             addView(ui.label(date(s.id)), lp(WRAP, WRAP, l = ui.dp(24), t = ui.dp(16), b = ui.dp(14))); addView(ink, lp(MATCH, 0, 1f))
@@ -134,7 +134,7 @@ class NotasUi(private val ui: Ui, private val desk: Desk) {
     }
     private fun closeEditor(v: View) { if (v.isAttachedToWindow) desk.back() }
 
-    private fun more(s: Sheet, redraw: () -> Unit, ink: InkView? = null, gone: () -> Unit) {
+    private fun more(s: Sheet, redraw: () -> Unit, ink: InkView? = null, list: () -> Unit = redraw, gone: () -> Unit) {
         val ai = Ai.main(); val full = s.strokes.isNotEmpty()
         desk.menu(tr("esta nota", "this note"), buildList {
             if (full) {
@@ -146,7 +146,11 @@ class NotasUi(private val ui: Ui, private val desk: Desk) {
             }
             add(Sheets.Item(tr("papel", "paper"), shown(s.paper)) { papers { s.paper = it; if (full) store.keep(s); redraw() } })
             if (ink != null) add(Sheets.Item(if (ink.finger) tr("el dedo mueve la hoja", "finger moves the sheet") else tr("escribir con el dedo", "write with your finger")) { ink.finger = !ink.finger })
-            if (full) add(Sheets.Item(tr("borrar", "delete")) { desk.menu(tr("¿borrar esta nota?", "delete this note?"), listOf(Sheets.Item(tr("sí, borrar", "yes, delete"), hot = true) { s.strokes.clear(); store.drop(s); gone(); redraw() }, Sheets.Item(tr("cancelar", "cancel")) {})) })
+            if (full) add(Sheets.Item(tr("borrar", "delete")) {
+                val was = s.strokes.toList(); val pin = store.pinned == s.id
+                s.strokes.clear(); store.drop(s); gone(); redraw()
+                desk.undoable(tr("borraste una nota", "deleted a note")) { s.strokes += was; if (pin) store.pinned = s.id; store.keep(s); list() }
+            })
         })
     }
     private fun date(t: Long): String = DateTimeFormatter.ofPattern("d MMM · H:mm", uiLocale).format(Instant.ofEpochMilli(t).atZone(ZoneId.systemDefault()))

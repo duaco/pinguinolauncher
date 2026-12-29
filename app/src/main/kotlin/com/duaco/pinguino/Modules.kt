@@ -29,6 +29,8 @@ interface Desk {
     fun menu(title: String, items: List<Sheets.Item>)
     fun stage(v: android.view.View)
     fun back()
+    /** Avisa lo que se quitó y ofrece deshacerlo. gone: cuando ya no hay vuelta atrás. */
+    fun undoable(text: String, gone: () -> Unit = {}, back: () -> Unit)
     fun page(title: String, build: (android.widget.LinearLayout, redraw: () -> Unit) -> Unit)
 }
 
@@ -198,7 +200,7 @@ class MemoModule(ui: Ui, d: Desk) : Module(ui, d, 0) {
         val notes = App.store.notes
         if (y < top) {
             if (x > width - pad - ui.dp(28f)) desk.ask(tr("Nuevo memo", "New memo"), "") { if (it.isNotBlank()) { App.store.addNote(it.trim()); refresh() } }
-            else if (x > width / 2 && notes.any { it.done }) { App.store.notes = notes.filter { !it.done }; refresh() }
+            else if (x > width / 2 && notes.any { it.done }) { val done = notes.filter { it.done }; App.store.notes = notes - done.toSet(); refresh(); desk.undoable(tr("limpiaste el memo", "cleared the memo")) { App.store.notes += done; refresh() } }
             return
         }
         val i = ((y - top) / rowH).toInt()

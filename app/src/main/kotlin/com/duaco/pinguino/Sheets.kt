@@ -98,7 +98,7 @@ class Sheets(private val ui: Ui) : FrameLayout(ui.ctx) {
         }
         fun button(s: String, hot: Boolean, go: () -> Unit) = ui.tv(s, 17f, if (hot) ui.t.accent else ui.t.bg, ui.pixel).apply { minHeight = ui.dp(56); gravity = Gravity.CENTER_VERTICAL; setOnClickListener { ui.tick(it); go() } }
         val foot = ui.row(button(tr("entendido", "got it"), true) { back() }.apply { layoutParams = lp(0, WRAP, 1f) }).apply { setPadding(ui.dp(24), 0, ui.dp(24), ui.dp(8)) }
-        items.firstNotNullOfOrNull { it.go }?.let { to -> foot.addView(button(if (to == "auto") tr("modo auto →", "car mode →") else if (to == "gestos") tr("gestos →", "gestures →") else tr("funciones →", "features →"), false) { back(); go(to) }) }
+        items.firstNotNullOfOrNull { it.go }?.let { to -> foot.addView(button(if (to == "auto") tr("modo auto →", "car mode →") else if (to == "gestos") tr("gestos →", "gestures →") else if (to == "ia") tr("tu ia →", "your ai →") else tr("funciones →", "features →"), false) { back(); go(to) }) }
         newsSeen = seen
         newsBox = bottom(ui.col().apply { addView(ScrollView(context).apply { isVerticalScrollBarEnabled = false; addView(col) }, lp(MATCH, WRAP, 1f)); addView(foot, lp(MATCH, WRAP)) })
     }

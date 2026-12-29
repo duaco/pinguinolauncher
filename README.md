@@ -21,10 +21,10 @@ Busca apps, calcula (`15*4+2`) y convierte (`10 km a mi`). Como en el chat de un
 
 | Símbolo | Menú |
 |---|---|
-| `/` | comandos: `t` `a` `foco` `evento` `fecha` `hora` `habito` `conv` `clave` `dado` `moneda` `tel` `ir` `luz` `foto` `vol` `pausa` `sig` `casa` `ventas` `sudoku` `notas` `tema` `reloj` `ia` `idioma` `mano` `auto` `ocultas` `actualizar` `config` `ayuda` (también sin la barra) |
+| `/` | comandos: `t` `a` `foco` `evento` `fecha` `hora` `habito` `conv` `clave` `dado` `moneda` `tel` `ir` `luz` `foto` `vol` `pausa` `sig` `casa` `ventas` `sudoku` `notas` `perfil` `deshacer` `tema` `reloj` `ia` `idioma` `mano` `auto` `ocultas` `actualizar` `config` `ayuda` (también sin la barra) |
 | `@` | manda texto a un servicio o a cualquier app: `@maps tacos`, `@whatsapp ya voy` |
 | `#` | ajustes del teléfono: `#wifi`, `#bateria` |
-| `?` | tu IA, con ideas para empezar |
+| `?` | tu IA, con ideas para empezar; con tu clave, contesta aquí mismo |
 | `+` | memo; solo, muestra lo pendiente y al tocarlo se marca |
 
 **Relojes:** lcd, flip, matriz, nixie, agujas, cinta, palabras y binario. Ajustes → reloj, o `reloj nixie` en la consola. Para crear otro: una clase `Face` y una línea en `Clocks.all` (`Faces.kt`).
@@ -33,7 +33,7 @@ Busca apps, calcula (`15*4+2`) y convierte (`10 km a mi`). Como en el chat de un
 
 **Una mano:** ajustes → una mano, o `/mano diestro`. Tres puntos de partida (`normal` es el diseño original, `diestro`, `zurdo`) y cada pieza por separado: ancho, lado, altura y grosor del dial; lado del texto; cuántos favoritos y desde dónde se cuentan; largo del jalón; alto de las filas; qué tan abajo empiezan las listas y dónde va "cerrar". Todo está en `Hand.kt`.
 
-**Funciones:** ajustes → funciones. Ventas, sudoku, notas a mano, casa y modo auto se encienden o se apagan enteros, con su módulo, sus comandos y sus ajustes. Para agregar otra: una línea en `Extras.kt`.
+**Funciones:** ajustes → funciones. Ventas, sudoku, notas a mano, perfiles, casa y modo auto se encienden o se apagan enteros, con su módulo, sus comandos y sus ajustes. Para agregar otra: una línea en `Extras.kt`.
 
 **Ventas:** apagado de fábrica. Se conecta a un punto de venta propio sobre Odoo con tu usuario; la contraseña se usa una vez y no se guarda. Muestra lo de hoy contra la semana pasada a la misma hora y, al tocarlo, periodos, pagos, productos, gastos y la revisión del sistema. `/ventas ¿qué se vendió más ayer?` le pregunta al asistente del punto de venta. Solo lee, y solo consulta mientras miras el panel. Para probar sin servidor: `python3 tools/pos_falso.py`. Está en `Ventas.kt`.
 
@@ -43,11 +43,17 @@ Busca apps, calcula (`15*4+2`) y convierte (`10 km a mi`). Como en el chat de un
 
 **Gestos y atajos:** ajustes → gestos y atajos. Cada gesto del inicio hace lo que elijas: algo de Pingüino, una app, un atajo de otra app, una orden de la consola o una tarea de Tasker. Lo mismo puedes guardarlo como atajo con tu nombre; sale en el cajón y la búsqueda como una app más. Para agregar una acción: una línea y su caso en `Acts.kt`.
 
-**Tasker:** con su permiso y "permitir acceso externo", Pingüino corre tus tareas. Al revés, la acción *plugin → Pingüino* (también en apps compatibles con plugins de Locale) cambia el tema, deja un mensaje en el inicio, empieza una inmersión, abre el modo auto o ajusta la mano. Cada acción lleva una llave que solo se entrega al configurarla. Está en `Tasker.kt`.
+**Tasker:** con su permiso y "permitir acceso externo", Pingüino corre tus tareas. Al revés, la acción *plugin → Pingüino* (también en apps compatibles con plugins de Locale) cambia el tema, deja un mensaje en el inicio, empieza una inmersión, cambia de perfil, abre el modo auto o ajusta la mano. Cada acción lleva una llave que solo se entrega al configurarla. Está en `Tasker.kt`.
 
 **Modo auto:** ajustes → modo auto, o `/auto`. Elige el Bluetooth de tu auto y, al conectarse, aparece una pantalla con pocas cosas y enormes: reloj, "¿a dónde?" por voz, tus destinos, y la música como una carretera que recorre el pingüino. Funciona en vertical, en horizontal y en media pantalla junto a Google Maps o Waze. Mientras está activo, el botón de inicio regresa a ella; al desconectarse, se cierra. No necesita Android Auto. Solo lee qué dispositivo se conectó. Con el permiso *girar también el mapa*, mantiene horizontal la pantalla dividida aunque el giro del teléfono esté bloqueado, y al salir deja tu ajuste como estaba. Está en `Car.kt`.
 
 **IA principal:** Claude, Gemini o ChatGPT. Ajustes → inteligencia artificial, o `/ia gemini`. Cambia `?`, la respuesta sugerida al buscar, mantener presionado el buscador y el doble toque. Las otras siguen en `@`. Gemini no tiene una forma documentada de recibir la pregunta: se le comparte y además queda copiada (igual en ChatGPT). Para agregar otra: una línea en `Ai.all`.
+
+**IA en la consola:** ajustes → inteligencia artificial → en la consola. Con una clave de API tuya, `?` contesta dentro del launcher y puede ofrecer acciones ("alarma a las 7 y anota comprar leche") como botones: nada se hace hasta que los tocas. Sin clave, `?` abre su app, como siempre. La clave se paga aparte de los planes Claude Pro o ChatGPT Plus; Gemini tiene un nivel gratis en [Google AI Studio](https://aistudio.google.com/apikey), donde Google puede usar lo que escribas para mejorar sus productos. La IA solo recibe tu pregunta, la plática y la hora; la agenda, el memo, la alarma y los nombres de tus dispositivos, solo si lo permites. Las claves se quedan en el teléfono: no van en *exportar* ni en el respaldo de Google. Las tres se llaman por HTTP directo (`Mind.kt`) para que la app siga sin dependencias; la pantalla está en `Chat.kt`.
+
+**Perfiles:** ajustes → funciones → perfiles. Casa, trabajo, noche o los que quieras; cada uno recuerda sus favoritos, su panel y su aspecto (y, si lo eliges, apps ocultas, gestos y una mano). Cambias algo y se queda en el que esté activo. Se cambia con `/perfil trabajo`, tocando la fecha del inicio, con un gesto, desde Tasker o por horario. El horario solo actúa al empezar y al terminar: si cambias a mano, se respeta. Para que un ajuste entre en los perfiles: su clave en `Profiles.groups` (`Perfiles.kt`).
+
+**Deshacer:** al quitar un favorito, un widget, un atajo, un perfil o una nota aparece *deshacer* unos segundos. Después sigue sirviendo `/deshacer`, hasta que quites otra cosa.
 
 **Widgets de Claude:** en la app de Claude, "Agregar a la pantalla de inicio"; o en el panel, `+ agregar` → *widget de una app* → Claude.
 

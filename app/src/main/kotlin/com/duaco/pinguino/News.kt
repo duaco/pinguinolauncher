@@ -5,6 +5,10 @@ class News(val since: Int, val title: String, val lines: List<String>, val go: S
     companion object {
         /** Función y no valor: el idioma puede cambiar. */
         fun all() = listOf(
+            News(32, tr("IA en la consola, perfiles y deshacer", "AI in the console, profiles and undo"), listOf(
+                tr("Con una clave tuya, Claude, Gemini o ChatGPT contestan aquí mismo y ofrecen botones: \"alarma a las 7 y anota comprar leche\".", "With your own key, Claude, Gemini or ChatGPT answer right here and offer buttons: \"alarm at 7 and note to buy milk\"."),
+                tr("Perfiles: casa, trabajo y noche, cada uno con sus favoritos, su panel y su tema. A mano o por horario. Enciéndelos en funciones.", "Profiles: home, work and night, each with its own favorites, panel and theme. By hand or on a schedule. Turn them on in features."),
+                tr("Quitaste algo sin querer: ahora hay \"deshacer\", y también /deshacer.", "Removed something by mistake? There's \"undo\" now, and /undo too.")), "ia"),
             News(29, tr("Gestos, atajos y Tasker", "Gestures, shortcuts and Tasker"), listOf(
                 tr("Elige qué hace cada gesto del inicio: doble toque, dos dedos, deslizar a la derecha, tocar el reloj…", "Choose what each home gesture does: double tap, two fingers, swipe right, tapping the clock…"),
                 tr("Crea atajos con tu nombre: una app, una orden de la consola o algo de otra app. Van al cajón y al inicio.", "Make shortcuts with your own name: an app, a console command or something from another app. They go in the drawer and on your home screen."),

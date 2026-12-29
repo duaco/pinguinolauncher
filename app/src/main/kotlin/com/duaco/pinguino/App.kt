@@ -16,6 +16,7 @@ class App : Application() {
         updates = Updates(this)
         host = AppWidgetHost(this, HOST_ID)
         audio = getSystemService(android.media.AudioManager::class.java)
+        WidgetFlow.sweep()
         repo.start()
     }
 
@@ -34,6 +35,7 @@ class App : Application() {
         var live: java.lang.ref.WeakReference<HomeActivity>? = null
         /** Un atajo pedido desde fuera; lo cumple el inicio al aparecer. */
         var pending: String? = null
+        val undo = Undo()
         lateinit var host: AppWidgetHost
         lateinit var audio: android.media.AudioManager
         val main = Handler(Looper.getMainLooper())

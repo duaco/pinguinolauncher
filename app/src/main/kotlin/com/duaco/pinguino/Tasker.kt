@@ -51,6 +51,7 @@ object Plugin {
             "foco" -> { val m = v.toIntOrNull() ?: return false; if (m in 1..600) FocusReceiver.start(c, m) else FocusReceiver.stop(c); home?.refresh() }
             "auto" -> if (Extras.on("auto")) { if (v == "salir") Car.leave() else Car.enter(c) }
             "mano" -> if (v in Hand.presets) { Hand.apply(v); home?.setHand(v) }
+            "perfil" -> if (Profiles.on && Profiles.list.any { it.id == v }) { if (home != null) home.setProfile(v) else Profiles.use(v) }
             else -> return false
         }
         return true
@@ -77,6 +78,7 @@ class PluginEdit : Activity() {
         val dive = tr("inmersión", "focus dive"); line(tr("sumergirte", "start a dive"), tr("o salir a respirar", "or come up for air")) { options("foco", dive, listOf(10, 25, Wisdom.DIVE, 50, 90).map { "$it" to "$it min" } + ("0" to tr("terminar", "end"))) }
         if (Extras.on("auto")) { val car = tr("modo auto", "car mode"); line(car, tr("entrar o salir", "start or stop")) { options("auto", car, listOf("entrar" to tr("entrar", "start"), "salir" to tr("salir", "stop"))) } }
         val hand = tr("una mano", "one hand"); line(hand, tr("elegir una de sus bases", "choose one of its presets")) { options("mano", hand, Hand.presets.keys.map { it to shown(it) }) }
+        if (Profiles.on) { val prof = tr("perfil", "profile"); line(prof, tr("cambiar a uno, por ejemplo al llegar a tu wifi", "switch to one, for example when you join your wifi")) { options("perfil", prof, Profiles.list.map { it.id to it.name }) } }
         setContentView(android.widget.FrameLayout(this).apply { addView(c); addView(sheets); setOnApplyWindowInsetsListener { _, i -> i.getInsets(android.view.WindowInsets.Type.systemBars() or android.view.WindowInsets.Type.ime()).let { sheets.insets(it.top, it.bottom) }; i } })
         back = { if (!sheets.back()) finish() }
     }

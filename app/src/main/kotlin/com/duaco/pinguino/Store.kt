@@ -72,6 +72,24 @@ class Store(ctx: Context) {
         get() = JSONArray(str("carPlaces", """[["casa",""],["trabajo",""]]""")).let { a -> List(a.length()) { i -> a.getJSONArray(i).let { it.getString(0) to it.getString(1) } } }
         set(v) = put("carPlaces", JSONArray(v.map { JSONArray(listOf(it.first, it.second)) }).toString())
 
+    // ── ia en la consola; las claves no están aquí sino en [Mind] ──
+    var aiHere get() = str("aiHere", "aquí"); set(v) = put("aiHere", v)
+    var aiActs get() = str("aiActs", "sí"); set(v) = put("aiActs", v)
+    var aiSee get() = str("aiSee", "no"); set(v) = put("aiSee", v)
+    var aiStyle get() = str("aiStyle", ""); set(v) = put("aiStyle", v)
+
+    // ── perfiles; ver [Profiles] ──
+    var profiles get() = str("profiles", "[]"); set(v) = put("profiles", v)
+    var profNow get() = str("profNow", ""); set(v) = put("profNow", v)
+    /** El que tocaba por horario la última vez que se revisó. */
+    var profDue get() = str("profDue", ""); set(v) = put("profDue", v)
+    fun profileUses(id: String, std: Boolean) = JSONObject(str("profWhat", "{}")).optBoolean(id, std)
+    fun setProfileUses(id: String, on: Boolean) = put("profWhat", JSONObject(str("profWhat", "{}")).put(id, on).toString())
+    /** Los valores tal como están; null = sin tocar. */
+    fun snapshot(keys: Collection<String>) = JSONObject().apply { for (k in keys) put(k, p.getString(k, null) ?: JSONObject.NULL) }
+    /** Lo que no venga en o se queda como está. */
+    fun restore(o: JSONObject, keys: Collection<String>) = p.edit().run { for (k in keys) if (o.has(k)) { if (o.isNull(k)) remove(k) else putString(k, o.getString(k)) }; apply() }
+
     fun extra(id: String, std: Boolean) = str("extra.$id", if (std) "sí" else "no") == "sí"
     fun setExtra(id: String, on: Boolean) = put("extra.$id", if (on) "sí" else "no")
 
@@ -134,13 +152,12 @@ class Store(ctx: Context) {
     /** type "m": módulo propio (id = nombre). type "w": widget de Android (id = appWidgetId). */
     data class Item(val type: String, val id: String, val height: Int = 0, val half: Boolean = false)
     var panel: List<Item>
-        get() = JSONArray(str("panel", DEFAULT_PANEL)).let { a ->
-            List(a.length()) { i -> a.getJSONObject(i).let { Item(it.getString("t"), it.getString("id"), it.optInt("h"), it.optBoolean("half")) } }
-        }
-        set(v) = put("panel", JSONArray(v.map { JSONObject().put("t", it.type).put("id", it.id).put("h", it.height).put("half", it.half) }).toString())
+        get() = items(str("panel", DEFAULT_PANEL))
+        set(v) = put("panel", pack(v))
 
     fun export(): String = JSONObject().put("pinguino", 1).put("data", JSONObject(p.all.filterKeys { it in PORTABLE })).toString(2)
     fun import(json: String) {
+        App.undo.drop()
         val root = JSONObject(json)
         require(root.optInt("pinguino") == 1) { tr("No es un respaldo de Pingüino", "Not a Pingüino backup") }
         val d = root.getJSONObject("data")
@@ -149,11 +166,14 @@ class Store(ctx: Context) {
         e.commit()
         namesCache = null; useCache = null
         panel = panel.filter { it.type == "m" } // los widgets de Android no se pueden mover entre teléfonos
+        Profiles.list = Profiles.list.map { q -> q.copy(data = JSONObject(q.data.toString()).also { o -> o.optString("panel").let { if (it.isNotEmpty() && !o.isNull("panel")) o.put("panel", pack(items(it).filter { i -> i.type == "m" })) } }) }
     }
 
-    private companion object {
-        const val DEFAULT_PANEL = """[{"t":"m","id":"calendario"},{"t":"m","id":"casa"},{"t":"m","id":"nido"},{"t":"m","id":"luna","half":true},{"t":"m","id":"sistema","half":true},{"t":"m","id":"memo"},{"t":"m","id":"bitacora"},{"t":"m","id":"colonia"}]"""
-        val PORTABLE = setOf("themeDay", "themeNight", "font", "size", "clock", "ai", "lang", "swipeKeys", "icons", "mine", "penguin", "haptics", "autoLaunch", "autoUpdate",
+    companion object {
+        fun items(s: String) = JSONArray(s).let { a -> List(a.length()) { i -> a.getJSONObject(i).let { Item(it.getString("t"), it.getString("id"), it.optInt("h"), it.optBoolean("half")) } } }
+        fun pack(l: List<Item>) = JSONArray(l.map { JSONObject().put("t", it.type).put("id", it.id).put("h", it.height).put("half", it.half) }).toString()
+        private const val DEFAULT_PANEL = """[{"t":"m","id":"calendario"},{"t":"m","id":"casa"},{"t":"m","id":"nido"},{"t":"m","id":"luna","half":true},{"t":"m","id":"sistema","half":true},{"t":"m","id":"memo"},{"t":"m","id":"bitacora"},{"t":"m","id":"colonia"}]"""
+        private val PORTABLE = setOf("aiHere", "aiActs", "aiSee", "aiStyle", "profiles", "profNow", "profWhat", "extra.perfiles", "themeDay", "themeNight", "font", "size", "clock", "ai", "lang", "swipeKeys", "icons", "mine", "penguin", "haptics", "autoLaunch", "autoUpdate",
             "habit", "favs", "hidden", "names", "use", "notes", "habitDays", "panel", "carTurn", "carAwake", "carLock", "carMap", "carSplit", "carPlay", "carMusic", "carPlaces", "carSpots", "extra.ventas", "extra.casa", "extra.auto", "extra.sudoku", "extra.notas") + Hand.base.keys + Gesture.KEYS
     }
 }

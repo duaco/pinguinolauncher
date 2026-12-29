@@ -32,7 +32,7 @@ class HomePage(private val ui: Ui, private val sig: Signals, private val cb: Cal
         fun prompt()
         fun askAi()
         fun focusMenu()
-        fun stopFocus(); fun clock()
+        fun stopFocus(); fun clock(); fun profile()
         fun update()
     }
 
@@ -78,7 +78,8 @@ class HomePage(private val ui: Ui, private val sig: Signals, private val cb: Cal
     /** Cada minuto y al volver. */
     fun refresh() {
         val today = LocalDate.now(); val loc = uiLocale
-        date.text = today.format(DateTimeFormatter.ofPattern("EEE d MMM", loc)).replace(".", "").uppercase(loc) + " · S" + today.get(IsoFields.WEEK_OF_WEEK_BASED_YEAR)
+        date.text = today.format(DateTimeFormatter.ofPattern("EEE d MMM", loc)).replace(".", "").uppercase(loc) + " · S" + today.get(IsoFields.WEEK_OF_WEEK_BASED_YEAR) + (Profiles.badge?.let { " · " + it.uppercase(loc) } ?: "")
+        if (Profiles.on) date.setOnClickListener { ui.tick(it); cb.profile() } else { date.setOnClickListener(null); date.isClickable = false }
         val b = sig.battery
         batt.text = (if (sig.charging) "+" else "") + "$b%"; batt.setTextColor(if (b < 20 && !sig.charging) ui.t.accent else ui.t.dim)
         refreshClock(); refreshStrip(); refreshStatus(); refreshMusic(); favs.refresh()

@@ -193,6 +193,18 @@ sh_ am start -n $PKG/.DoActivity --es act sudoku >/dev/null; sleep 4; dump | gre
 sh_ input tap 540 420; sleep 3; shot 27-rapidos 0; sh_ dumpsys window | grep mCurrentFocus | grep -q NotificationShade && ok "gestos: tocar el reloj abre los ajustes rápidos" || bad "gestos: no abrió los ajustes rápidos"; sh_ cmd statusbar collapse; sleep 2
 sh_ am start -a com.twofortyfouram.locale.intent.action.EDIT_SETTING -n $PKG/.PluginEdit >/dev/null; sleep 3; shot 28-plugin 0; dump | grep -q 'show a message' && ok "tasker: se configura" || bad "tasker: no abrió su pantalla"; sh_ input keyevent KEYCODE_HOME; sleep 2
 
+# ia en la consola, perfiles y deshacer
+prefs ai=claude extra.perfiles=sí 'profiles=[{"id":"1","n":"home","d":[],"f":0,"t":0,"x":{}},{"id":"2","n":"work","d":[],"f":0,"t":0,"x":{"themeDay":"lcd","themeNight":"lcd"}}]' profNow=1 profDue=; matar
+sh_ input keyevent KEYCODE_HOME; sleep 5; sh_ am start -n $PKG/.DoActivity --es act perfil >/dev/null; sleep 4; tap '^work'; sleep 5; dump | grep -q 'WORK' && ok "perfiles: cambia y lo muestra en la fecha" || bad "perfiles: no cambió"; shot 29-perfil 0
+sh_ am start -n $PKG/.DoActivity --es act perfil >/dev/null; sleep 4; tap '^adjust'; sleep 3; tap '^work'; sleep 2; tap '^delete'; sleep 2; shot 30-deshacer 0; tap '^undo'; sleep 2
+dump | grep -q 'text="work"' && ok "deshacer: el perfil eliminado vuelve" || bad "deshacer: no volvió"; sh_ input keyevent KEYCODE_HOME; sleep 2
+# la IA de verdad, con una clave que no sirve: prueba la conexión y que el error se entienda
+I=/data/data/$PKG/shared_prefs/ia.xml
+echo '<?xml version="1.0" encoding="utf-8" standalone="yes" ?><map><string name="key.claude">sk-no-sirve</string></map>' > ia.xml; adb push ia.xml /data/local/tmp/ia.xml >/dev/null
+sh_ "cat /data/local/tmp/ia.xml > $I; chown \$(stat -c %u:%g $X) $I; restorecon $I"; matar; sh_ input keyevent KEYCODE_HOME; sleep 5
+sh_ am start -n $PKG/.DoActivity --es act ia >/dev/null; sleep 4; sh_ input text hola; sleep 1; sh_ input keyevent KEYCODE_ENTER; sleep 8; shot 31-ia 0
+dump | grep -q "key isn" && ok "ia: habla con Anthropic y explica la clave mala" || bad "ia: $(textos)"; sh_ input keyevent KEYCODE_HOME; sleep 2
+
 sh_ am force-stop $PKG; sleep 5; echo "arranque: $(adb logcat -d | grep -oE "Displayed $PKG.*" | tail -1)"
 sh_ dumpsys meminfo $PKG | grep -E 'TOTAL PSS|TOTAL:' | head -1
 adb logcat -d -b crash > $OUT/crash.txt; adb logcat -d | grep -E "AndroidRuntime|$PKG" | tail -200 > $OUT/log.txt

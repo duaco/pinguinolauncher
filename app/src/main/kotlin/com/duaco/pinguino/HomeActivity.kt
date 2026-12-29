@@ -51,6 +51,7 @@ class HomeActivity : Activity(), Shell, Desk {
     lateinit var tune: TuneView; private set
     lateinit var sheets: Sheets; private set
     private lateinit var main: LinearLayout
+    private lateinit var root: FrameLayout
     private var panelStale = true
     private var torch = false
 
@@ -85,6 +86,7 @@ class HomeActivity : Activity(), Shell, Desk {
             override fun update() = this@HomeActivity.update()
             override fun stopFocus() { FocusReceiver.stop(this@HomeActivity); refresh() }
             override fun clock() = act("gClock")
+            override fun profile() = this@HomeActivity.profile(null)
         })
         panel = Panel(ui, this, ::addMenu, ::itemMenu); panelStale = true
         pager = Pager(ui, object : Pager.Callback {
@@ -129,7 +131,7 @@ class HomeActivity : Activity(), Shell, Desk {
             val side = ui.dp(12); val spare = ((resources.displayMetrics.widthPixels - side * 2) * (1 - Hand.dialWidth)).toInt()
             addView(dial, lp(MATCH, ui.dp(Hand.dialHeight), l = side + if (Hand.left) 0 else spare, r = side + if (Hand.left) spare else 0, t = ui.dp(DIAL_GAP), b = ui.dp(10 + Hand.lift)))
         }
-        val root = FrameLayout(this).apply {
+        root = FrameLayout(this).apply {
             setBackgroundColor(ui.t.bg); addView(main); addView(sheets)
             setOnApplyWindowInsetsListener { _, i ->
                 val bars = i.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
@@ -147,10 +149,11 @@ class HomeActivity : Activity(), Shell, Desk {
         appsChanged()
     }
 
-    private fun rebuild(then: () -> Unit = {}) { val p = pager.page; build(); loadPanel(); pager.go(p, false); refresh(); then() }
+    internal fun rebuild(then: () -> Unit = {}) { val p = pager.page; build(); loadPanel(); pager.go(p, false); refresh(); then() }
     private fun loadPanel() { panel.rebuild(); panelStale = false; shownPanel = App.store.panel }
 
     fun refresh() {
+        if (sheets.childCount == 0 && drawer.visibility != View.VISIBLE && tune.visibility != View.VISIBLE && Profiles.tick()) { App.repo.reload(); return rebuild() } // nunca mientras haces algo
         home.refresh()
         if (pager.page == 1) panel.refresh()
         home.removeCallbacks(second); second.run()
@@ -208,6 +211,34 @@ class HomeActivity : Activity(), Shell, Desk {
         else { drawer.animate().cancel(); drawer.visibility = View.GONE }
     }
 
+    // ── deshacer ──
+    private var bar: UndoBar? = null
+    override fun undoable(text: String, gone: () -> Unit, back: () -> Unit) {
+        App.undo.put(Undo.Step(text, gone, back)); bar?.let(root::removeView)
+        bar = UndoBar(ui, text, { undo() }) { root.removeView(it); if (bar === it) bar = null }
+        root.addView(bar, FrameLayout.LayoutParams(MATCH, ui.dp(52), android.view.Gravity.BOTTOM).apply { setMargins(ui.dp(16), 0, ui.dp(16), sheets.insetBottom + ui.dp(Hand.dialHeight + Hand.lift + 24)) })
+    }
+    override fun undo() {
+        bar?.let(root::removeView); bar = null
+        if (!App.undo.run()) return App.repo.toast(tr("Nada que deshacer", "Nothing to undo"))
+        if (shownPanel != App.store.panel) loadPanel(); App.repo.refilter(); refresh()
+    }
+    /** Un atajo tuyo vuelve a donde estaba. */
+    internal fun putBack(m: Mine, at: Int, fav: Int) {
+        App.store.mine = App.store.mine.toMutableList().apply { add(at.coerceIn(0, size), m) }; if (fav >= 0) putFav("a:${m.id}", fav); App.repo.reload()
+    }
+    private fun putFav(key: String, at: Int) { App.store.favs = App.store.favs.orEmpty().toMutableList().apply { remove(key); add(at.coerceAtMost(size), key) } }
+
+    // ── ia y perfiles ──
+    override fun chat(q: String) { drawer.stay = true; drawer.hideKeys(); ChatUi(ui, this).open(q) }
+    fun askAi() = console.askAi("")
+    fun openAi() { drawer.stay = true; drawer.hideKeys(); ChatUi(ui, this).settings() }
+    fun preview(s: String) = console.exact(s).firstOrNull { it.fill == null }
+    fun commands() = console.commands
+    override fun profile(id: String?) { if (id != null) setProfile(id) else if (Profiles.on) { drawer.stay = true; drawer.hideKeys(); ProfilesUi(ui, this).pick() } }
+    fun openProfiles() { drawer.stay = true; drawer.hideKeys(); ProfilesUi(ui, this).open() }
+    fun setProfile(id: String, then: () -> Unit = {}) { if (Profiles.use(id)) { App.repo.reload(); rebuild(then) } else then() }
+
     // ── gestos y atajos ──
     private fun act(gesture: String, tick: Boolean = false) { val a = Gesture.of(gesture).act; if (a == "no") return; if (tick) ui.tick(pager, true); Acts.run(a, this) }
     fun openGestures() { drawer.stay = true; drawer.hideKeys(); ActsUi(ui, this).open() }
@@ -233,12 +264,13 @@ class HomeActivity : Activity(), Shell, Desk {
             val up = tr("subir", "move up"); val down = tr("bajar", "move down"); val flip = Hand.firstBelow && at < Hand.favs // con el primero abajo, subir es alejarse del 00
             if (at > 0) items += Sheets.Item(if (flip) down else up, "%02d → %02d".format(at, at - 1)) { move(-1) }
             if (at < favs.size - 1) items += Sheets.Item(if (flip) up else down, "%02d → %02d".format(at, at + 1)) { move(1) }
-            items += Sheets.Item(tr("quitar de favoritos", "remove from favorites")) { setFavs(favs - e.key) }
+            items += Sheets.Item(tr("quitar de favoritos", "remove from favorites")) { setFavs(favs - e.key); undoable(tr("quitaste ${e.label}", "removed ${e.label}")) { putFav(e.key, at) } }
         } else items += Sheets.Item(tr("poner en favoritos", "add to favorites"), "%02d · ".format(favs.size) + if (favs.size < Hand.favs) tr("inicio", "home") else tr("consola", "console")) { setFavs(favs + e.key) }
         items += Sheets.Item(tr("renombrar", "rename"), if (e.label != e.original) e.original else "") { sheets.ask(tr("Nombre (vacío = original)", "Name (empty = original)"), e.label) { App.store.rename(e.key, it.takeIf { n -> n.trim() != e.original }); App.repo.reload() } }
-        items += Sheets.Item(if (hidden) tr("mostrar", "unhide") else tr("ocultar", "hide")) { App.store.hidden = App.store.hidden.let { if (hidden) it - e.key else it + e.key }; App.repo.refilter() }
+        items += Sheets.Item(if (hidden) tr("mostrar", "unhide") else tr("ocultar", "hide")) { App.store.hidden = App.store.hidden.let { if (hidden) it - e.key else it + e.key }; App.repo.refilter(); if (!hidden) undoable(tr("ocultaste ${e.label}", "hid ${e.label}")) { App.store.hidden -= e.key } }
         if (e.act == null) items += Sheets.Item(tr("información", "app info")) { App.repo.openInfo(e) }
-        items += if (e.act != null) Sheets.Item(tr("eliminar atajo", "delete shortcut"), hot = true) { App.store.mine = App.store.mine.filter { "a:${it.id}" != e.key }; setFavs(favs - e.key); App.repo.reload() }
+        items += if (e.act != null) Sheets.Item(tr("eliminar atajo", "delete shortcut"), hot = true) {
+            val l = App.store.mine; val i = l.indexOfFirst { "a:${it.id}" == e.key }; if (i >= 0) { App.store.mine = l - l[i]; setFavs(favs - e.key); App.repo.reload(); undoable(tr("eliminaste ${e.label}", "deleted ${e.label}")) { putBack(l[i], i, at) } } }
         else if (e.shortcut != null) Sheets.Item(tr("eliminar atajo", "delete shortcut"), hot = true) { setFavs(favs - e.key); App.repo.unpin(e) }
         else Sheets.Item(tr("desinstalar", "uninstall"), hot = true) {
             runCatching { startActivity(Intent(Intent.ACTION_DELETE, Uri.fromParts("package", e.pkg, null)).putExtra(Intent.EXTRA_USER, e.user)) }
@@ -300,7 +332,8 @@ class HomeActivity : Activity(), Shell, Desk {
                 add(Sheets.Item(tr("más alto", "taller"), "${it.height} dp") { replace(it.copy(height = (it.height + 40).coerceAtMost(700))); itemMenu(i) })
                 add(Sheets.Item(tr("más bajo", "shorter")) { replace(it.copy(height = (it.height - 40).coerceAtLeast(60))); itemMenu(i) })
             }
-            add(Sheets.Item(tr("quitar", "remove"), hot = true) { if (it.type == "w") App.host.deleteAppWidgetId(it.id.toInt()); set(list - it) })
+            add(Sheets.Item(tr("quitar", "remove"), hot = true) { set(list - it)
+                undoable(if (it.type == "m") tr("quitaste ${shown(it.id)}", "removed ${shown(it.id)}") else tr("quitaste un widget", "removed a widget"), { WidgetFlow.free(WidgetFlow.widgets(listOf(it))) }) { App.store.panel = App.store.panel.toMutableList().apply { add(i.coerceAtMost(size), it) } } })
         })
     }
 
@@ -376,7 +409,7 @@ class HomeActivity : Activity(), Shell, Desk {
     }
 
     /** Interruptor de bloques: la opción activa va en tinta invertida. */
-    private fun choice(c: LinearLayout, name: String, now: String, opts: List<String>, set: (String) -> Unit) = c.addView(ui.row(
+    internal fun choice(c: LinearLayout, name: String, now: String, opts: List<String>, set: (String) -> Unit) = c.addView(ui.row(
         ui.tv(name, 16f).apply { layoutParams = lp(0, WRAP, 1f) }).apply {
         minimumHeight = ui.dp(48)
         for (o in opts) addView(ui.tv(shown(o), 12f, if (o == now) ui.t.bg else ui.t.dim, ui.pixel).apply {
@@ -424,23 +457,24 @@ class HomeActivity : Activity(), Shell, Desk {
 
     // ── funciones ──
     internal fun ui() = ui
-    fun openExtras() = sheets.page(tr("Funciones", "Features")) { c, redraw ->
+    fun openExtras(): Unit = sheets.page(tr("Funciones", "Features")) { c, redraw ->
         c.addView(ui.tv(tr("enciende solo lo que uses. al apagar algo, sus ajustes se guardan.", "turn on only what you use. turning something off keeps its settings."), 13f, ui.t.dim).apply { maxLines = 4 }, lp(MATCH, WRAP, b = ui.dp(10)))
         for (e in Extras.all) {
             val on = Extras.on(e.id)
-            choice(c, e.name, if (on) "sí" else "no", listOf("sí", "no")) { v -> if ((v == "sí") != on) { Extras.set(e.id, !on); loadPanel(); redraw(); if (e.id == "ventas" && !on && !App.ventas.ready) VentasUi(ui, this).connect() } }
+            choice(c, e.name, if (on) "sí" else "no", listOf("sí", "no")) { v -> if ((v == "sí") != on) { val was = Profiles.now?.id; Extras.set(e.id, !on); App.repo.reload(); if (e.id == "perfiles" && Profiles.now?.id != was && was != null) rebuild { openExtras() } else { loadPanel(); redraw() }; if (e.id == "ventas" && !on && !App.ventas.ready) VentasUi(ui, this).connect() } }
             c.addView(ui.tv(e.about, 13f, ui.t.dim).apply { maxLines = 3 }, lp(MATCH, WRAP, b = ui.dp(4)))
             if (on) when (e.id) {
                 "ventas" -> link(c, tr("configurar", "set up"), if (App.ventas.ready) "→" else tr("conectar", "connect"), !App.ventas.ready) { VentasUi(ui, this).open() }
                 "sudoku" -> link(c, tr("jugar", "play"), "→") { sudoku(null) }
                 "notas" -> link(c, tr("ver y ajustar", "see and set up"), "→") { sketch(false) }
+                "perfiles" -> link(c, tr("ver y ajustar", "see and set up"), Profiles.now?.name.orEmpty() + " →") { openProfiles() }
                 "auto" -> link(c, tr("configurar", "set up"), "→") { openCar() }
             }
         }
     }
 
     // ── modo auto ──
-    fun showNews(from: Int) = sheets.news(tr("novedades", "what's new") + " · " + BuildConfig.VERSION_NAME, News.after(from), { App.store.newsFrom = 0 }) { when (it) { "auto" -> openCar(); "gestos" -> openGestures(); else -> openExtras() } }
+    fun showNews(from: Int) = sheets.news(tr("novedades", "what's new") + " · " + BuildConfig.VERSION_NAME, News.after(from), { App.store.newsFrom = 0 }) { when (it) { "auto" -> openCar(); "ia" -> openAi(); "gestos" -> openGestures(); else -> openExtras() } }
     private var redrawCar: (() -> Unit)? = null
     fun openCar() = sheets.page(tr("Modo auto", "Car mode"), { redrawCar = null }) { c, redraw -> redrawCar = redraw; carSettings(c, redraw) }
     /** Busca la dirección y te deja elegir el punto exacto; sin red o sin resultados, se queda como la escribiste. */
@@ -544,8 +578,10 @@ class HomeActivity : Activity(), Shell, Desk {
         pick(tr("pingüino", "penguin"), s.penguin, listOf("sí", "no")) { s.penguin = it; home.strip.invalidate() }
         head(tr("inteligencia artificial", "artificial intelligence"))
         pick(tr("responde", "answers"), Ai.main().id, Ai.all.map { it.id }, true) { s.ai = it }
+        line(tr("en la consola", "in the console"), if (Mind.here()) tr("contesta aquí →", "answers here →") else tr("abre su app →", "opens its app →")) { openAi() }
         head(tr("comportamiento", "behavior"))
         line(tr("funciones", "features"), Extras.all.filter { Extras.on(it.id) }.let { l -> "${l.size}/${Extras.all.size} →" }) { openExtras() }
+        if (Profiles.on) line(tr("perfiles", "profiles"), Profiles.now?.name.orEmpty() + " →") { openProfiles() }
         if (Extras.on("auto")) line(tr("modo auto", "car mode"), (s.carDevices.values.firstOrNull() ?: "no") + " →") { openCar() }
         line(tr("una mano", "one hand"), (Hand.preset?.let { shown(it) } ?: tr("a tu medida", "custom")) + " →") { openHand() }
         line(tr("gestos y atajos", "gestures and shortcuts"), "→") { openGestures() }

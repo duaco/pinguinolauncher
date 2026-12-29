@@ -27,6 +27,7 @@ object Acts {
         Own("consola", tr("consola con teclado", "console with keyboard")), Own("apps", tr("todas las apps", "all apps")), Own("panel", "panel"), Own("ajustes", tr("ajustes", "settings")),
         Own("luz", tr("linterna", "flashlight")), Own("camara", tr("cámara", "camera")), Own("alarmas", tr("alarmas", "alarms")), Own("foco", tr("inmersión", "focus dive")), Own("ia", tr("tu ia", "your ai")),
         Own("pausa", tr("pausar o seguir", "play or pause")), Own("siguiente", tr("siguiente canción", "next song")),
+        Own("deshacer", tr("deshacer", "undo")), Own("perfil", tr("cambiar de perfil", "switch profile"), "perfiles"),
         Own("nota", tr("nota a mano nueva", "new handwritten note"), "notas"), Own("sudoku", "sudoku", "sudoku"), Own("ventas", tr("ventas", "sales"), "ventas"), Own("auto", tr("modo auto", "car mode"), "auto"),
     ).filter { it.extra == null || Extras.on(it.extra) }
 
@@ -50,10 +51,10 @@ object Acts {
             else -> if (own.any { it.id == act }) when (act) {
                 "notificaciones" -> a.shade("expandNotificationsPanel"); "rapidos" -> a.shade("expandSettingsPanel")
                 "consola" -> a.openDrawer(Repo.STAR, true); "apps" -> a.openDrawer(Repo.STAR, false); "panel" -> a.pager.go(1); "ajustes" -> a.openSettings()
-                "luz" -> a.toggleTorch(); "foco" -> a.startFocus(Wisdom.DIVE); "ia" -> Ai.main().open(a, "")
+                "luz" -> a.toggleTorch(); "foco" -> a.startFocus(Wisdom.DIVE); "ia" -> a.askAi()
                 "camara" -> a.command("/foto"); "alarmas" -> runCatching { a.startActivity(Intent(AlarmClock.ACTION_SHOW_ALARMS)) }
                 "pausa" -> a.command("/pausa"); "siguiente" -> a.command("/sig")
-                "nota" -> a.sketch(true); "sudoku" -> a.sudoku(null); "ventas" -> a.sales(null); "auto" -> a.car()
+                "nota" -> a.sketch(true); "sudoku" -> a.sudoku(null); "ventas" -> a.sales(null); "auto" -> a.car(); "deshacer" -> a.undo(); "perfil" -> a.profile(null)
             }
         }
     }
@@ -70,7 +71,7 @@ object Acts {
         val sm = App.me.getSystemService(ShortcutManager::class.java) ?: return
         fun info(id: String, name: String, act: String) = ShortcutInfo.Builder(App.me, id).setShortLabel(name).setIcon(Icon.createWithResource(App.me, R.mipmap.ic_launcher))
             .setIntent(Intent(App.me, DoActivity::class.java).setAction("hacer").putExtra("act", act).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)).build()
-        val l = App.store.mine.map { info("m${it.id}", App.store.customName("a:${it.id}") ?: it.name, it.act) } + own.filter { it.extra != null }.map { info(it.id, it.name, it.id) } + info("luz", tr("linterna", "flashlight"), "luz")
+        val l = App.store.mine.map { info("m${it.id}", App.store.customName("a:${it.id}") ?: it.name, it.act) } + (if (Profiles.on) Profiles.list.map { info("p${it.id}", it.name, "cmd:/perfil ${it.name}") } else emptyList()) + own.filter { it.extra != null }.map { info(it.id, it.name, it.id) } + info("luz", tr("linterna", "flashlight"), "luz")
         val now = l.joinToString("\n") { "${it.id}|${it.shortLabel}|${it.intent?.getStringExtra("act")}" }
         if (now == published) return // publicar avisa a todo el teléfono: solo si algo cambió
         runCatching { sm.dynamicShortcuts = l.take(minOf(sm.maxShortcutCountPerActivity, 12)); published = now }
@@ -128,7 +129,8 @@ class ActsUi(private val ui: Ui, private val a: HomeActivity) {
     }
     private fun changed() { App.repo.reload(); again() }
     fun edit(m: Mine) {
-        fun put(n: Mine?) { App.store.mine = App.store.mine.mapNotNull { if (it.id == m.id) n else it }; if (n == null) App.store.favs = App.store.favs.orEmpty() - "a:${m.id}"; App.repo.reload(); if (::again.isInitialized) again() }
+        fun put(n: Mine?) { val at = App.store.mine.indexOfFirst { it.id == m.id }; val fav = App.store.favs.orEmpty().indexOf("a:${m.id}"); App.store.mine = App.store.mine.mapNotNull { if (it.id == m.id) n else it }; if (n == null) App.store.favs = App.store.favs.orEmpty() - "a:${m.id}"; App.repo.reload(); if (::again.isInitialized) again()
+            if (n == null) a.undoable(tr("eliminaste ${m.name}", "deleted ${m.name}")) { a.putBack(m, at, fav); if (::again.isInitialized) again() } }
         a.menu(m.name, listOf(item(tr("probar", "try it")) { Acts.run(m.act, a) }, item(tr("cambiar lo que hace", "change what it does"), Acts.name(m.act)) { pick(m.name) { act, _ -> put(Mine(m.id, m.name, act)) } },
             item(tr("eliminar", "delete"), hot = true) { put(null) }))
     }

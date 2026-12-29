@@ -375,7 +375,7 @@ class ScreenTest {
         }
         view("inicio"); a.pager.go(1, false); view("panel"); a.panel.scrollTo(0, 100000); view("panel-abajo"); a.pager.go(0, false)
         a.openDrawer(Repo.STAR, false); view("cajon"); a.drawer.input.setText("/"); view("comandos"); a.closeDrawer(false)
-        a.openSettings(); view("ajustes"); a.sheets.clear(); a.setHand(null); view("mano"); a.sheets.clear(); a.openCar(); view("auto"); a.sheets.clear(); a.showNews(0); view("novedades"); a.sheets.clear(); a.openExtras(); view("funciones"); a.sheets.clear(); a.openGestures(); view("gestos"); ActsUi(a.ui(), a).pick("x") { _, _ -> }; view("elegir"); a.sheets.clear(); check("acciones", Acts.own.map { it.name }); Extras.set("sudoku", true); Extras.set("notas", true); NotasUi(a.ui(), a).list(); view("notas"); NotasUi(a.ui(), a).edit(); view("hoja"); a.sheets.clear(); SudokuUi(a.ui(), a).open(); await("sudoku") { find(a.sheets, SudokuBoard::class.java) != null }; view("sudoku"); a.sheets.clear(); a.showHelp(); view("ayuda"); a.sheets.clear()
+        a.openSettings(); view("ajustes"); a.sheets.clear(); a.setHand(null); view("mano"); a.sheets.clear(); a.openCar(); view("auto"); a.sheets.clear(); a.showNews(0); view("novedades"); a.sheets.clear(); a.openExtras(); view("funciones"); a.sheets.clear(); a.openGestures(); view("gestos"); a.sheets.clear(); a.openAi(); view("ia"); a.sheets.clear(); Extras.set("perfiles", true); a.openProfiles(); view("perfiles"); a.sheets.clear(); Extras.set("perfiles", false); ActsUi(a.ui(), a).pick("x") { _, _ -> }; view("elegir"); a.sheets.clear(); check("acciones", Acts.own.map { it.name }); Extras.set("sudoku", true); Extras.set("notas", true); NotasUi(a.ui(), a).list(); view("notas"); NotasUi(a.ui(), a).edit(); view("hoja"); a.sheets.clear(); SudokuUi(a.ui(), a).open(); await("sudoku") { find(a.sheets, SudokuBoard::class.java) != null }; view("sudoku"); a.sheets.clear(); a.showHelp(); view("ayuda"); a.sheets.clear()
         val k = Console(a)
         assertEquals(k.commands.size, k.commands.map { it.prefix }.toSet().size)
         for (q in listOf("/", "@", "#", "?", "+") + k.commands.filter { it.needsArg && it.prefix != "pass" }.map { "/${it.prefix} " }) check(q, k.exact(q).flatMap { listOf(it.title, it.hint) })
@@ -535,6 +535,8 @@ class ScreenTest {
         val img = android.graphics.BitmapFactory.decodeStream(android.os.ParcelFileDescriptor.AutoCloseInputStream(prov.openFile(uri, "r"))); assertEquals(1440, img.width); assertTrue(runCatching { prov.openFile(android.net.Uri.parse("content://x/..%2F..%2Fshared_prefs%2Fventas.xml"), "r") }.isFailure)
         File("../shots").let { d -> if (d.exists()) File(d, "notas-4-imagen.png").outputStream().use { img.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) } }
         a.sheets.back(); NotasUi(a.ui(), a).list(); shot("notas-5-todas")
+        // borrar se deshace, con sus trazos
+        val last = n.all[0]; val k = last.strokes.size; NotasUi(a.ui(), a).edit(last); settle(); tap("…"); tap("borrar"); assertEquals(1, n.all.size); a.undo(); assertEquals(2, n.all.size); assertEquals(k, n.all.first { it.id == last.id }.strokes.size); n.flush(); assertEquals(2, Notas(a).all.size); a.sheets.clear(); NotasUi(a.ui(), a).list(); settle()
         // una hoja en blanco no se guarda; sin lápiz, el dedo dibuja
         Pen.forced = false; NotasUi(a.ui(), a).edit(); settle(); val f = find(a.sheets.getChildAt(a.sheets.childCount - 1), InkView::class.java)!!; pen(f, listOf(wave(50f, 300f, 400f)), tool = MotionEvent.TOOL_TYPE_FINGER); assertEquals(1, f.sheet.strokes.size); f.writer.undo(); a.sheets.clear(); settle(); assertEquals(2, n.all.size)
         n.all.toList().forEach { n.drop(it) }; n.flush(); assertEquals(0, Notas(a).all.size); Extras.set("notas", false); Pen.forced = null
@@ -592,12 +594,87 @@ class ScreenTest {
         assertFalse("la llave no sale en el respaldo", App.store.export().contains(App.store.pluginKey))
     }
 
+    private fun sse(vararg l: String) = okhttp3.mockwebserver.MockResponse().setHeader("Content-Type", "text/event-stream").setBody(l.joinToString("") { "event: x\ndata: $it\n\n" })
+    private fun type(s: String) { texts(a.sheets).last { it is android.widget.EditText }.text = s; tap("guardar") }
+
+    @Test fun iaEnLaConsola() {
+        start(); val st = App.store; val real = Mind.base.toMap(); val w = okhttp3.mockwebserver.MockWebServer(); w.start(); for (k in real.keys) Mind.base[k] = w.url("/").toString().trimEnd('/')
+        fun json(s: String, code: Int = 200) = w.enqueue(okhttp3.mockwebserver.MockResponse().setResponseCode(code).setBody(s))
+        try {
+            st.ai = "claude"; st.notes = listOf(Store.Note("pagar la luz", false)); assertFalse("sin clave, abre la app", Mind.here())
+            a.openAi(); shot("ia-1-sin-clave")
+            json("{\"error\":{\"message\":\"invalid\"}}", 401); tap("2. pegarla"); type("sk-mala"); await("rechazada") { w.requestCount == 1 }; settle(); assertFalse(Mind.has("claude"))
+            json("{\"data\":[{\"id\":\"claude-opus-5-6\"},{\"id\":\"claude-haiku-5-5\"}]}"); tap("2. pegarla"); type(" sk-buena\n"); await("guardada") { Mind.has("claude") }; settle(); shot("ia-2-ajustes"); assertEquals("sk-buena", Mind.key("claude"))
+            w.takeRequest(); w.takeRequest().let { assertEquals("/v1/models?limit=100", it.path); assertEquals("sk-buena", it.getHeader("x-api-key")) }; a.sheets.clear()
+            assertFalse("la clave no sale en el respaldo", st.export().contains("sk-buena"))
+            // pregunta, respuesta a pedazos y botones que hacen cosas solo al tocarlos
+            w.enqueue(sse("{\"type\":\"message_start\"}", "{\"type\":\"content_block_delta\",\"delta\":{\"type\":\"thinking_delta\",\"thinking\":\"mmm\"}}", "{\"type\":\"content_block_delta\",\"delta\":{\"type\":\"text_delta\",\"text\":\"Claro.\\n▶ + comprar \"}}", "{\"type\":\"content_block_delta\",\"delta\":{\"type\":\"text_delta\",\"text\":\"leche\\n▶ /tema lcd\\n▶ /formatear ya\"}}", "{\"type\":\"message_delta\",\"delta\":{\"stop_reason\":\"end_turn\"}}", "{\"type\":\"message_stop\"}"))
+            a.openDrawer(Repo.STAR, false); a.command("?anota leche y pon el tema lcd"); await("contestó") { texts(a.sheets).any { "${it.text}" == "Claro." } }; settle(); shot("ia-3-respuesta")
+            val q = w.takeRequest(); val body = org.json.JSONObject(q.body.readUtf8()); assertEquals("/v1/messages", q.path); assertEquals("server-side-fallback-2026-07-01", q.getHeader("anthropic-beta")); assertEquals("anota leche y pon el tema lcd", body.getJSONArray("messages").getJSONObject(0).getString("content"))
+            assertTrue("/a …" in body.getString("system")); assertFalse("memo privado hasta que lo permitas", "pagar la luz" in body.getString("system")); assertFalse("ni ofrece crear claves", "/clave" in body.getString("system"))
+            assertFalse("una orden que no existe no se ofrece", texts(a.sheets).any { "formatear" in it.text }); assertEquals(1, st.notes.size)
+            tap("▶ comprar leche"); assertEquals("comprar leche", st.notes[0].text); assertTrue(texts(a.sheets).any { "${it.text}" == "hecho" })
+            // seguir la plática manda lo anterior; un 400 se reintenta sin extras
+            st.aiSee = "sí"; json("{\"error\":{\"message\":\"effort\"}}", 400); w.enqueue(sse("{\"type\":\"content_block_delta\",\"delta\":{\"type\":\"text_delta\",\"text\":\"Dos.\"}}", "{\"type\":\"message_stop\"}"))
+            tap("seguir"); type("¿y ahora?"); await("segunda") { texts(a.sheets).any { "${it.text}" == "Dos." } }; w.takeRequest(); w.takeRequest().let { r -> val b = org.json.JSONObject(r.body.readUtf8()); assertFalse(b.has("output_config")); assertNull(r.getHeader("anthropic-beta")); assertEquals(3, b.getJSONArray("messages").length()); assertTrue("pagar la luz" in b.getString("system")) }
+            // un corte a medias se dice, y se puede reintentar
+            w.enqueue(sse("{\"type\":\"content_block_delta\",\"delta\":{\"type\":\"text_delta\",\"text\":\"a medi\"}}")); tap("seguir"); type("otra"); await("cortada") { texts(a.sheets).any { "se cortó" in it.text } }; shot("ia-4-cortada")
+            w.enqueue(sse("{\"type\":\"message_delta\",\"delta\":{\"stop_reason\":\"refusal\"}}", "{\"type\":\"message_stop\"}")); tap("reintentar"); await("rechazo") { texts(a.sheets).any { "prefirió no" in it.text } }; a.sheets.clear(); repeat(2) { w.takeRequest() }
+            // Gemini
+            st.ai = "gemini"; json("{\"models\":[{\"name\":\"models/gemini-flash-latest\",\"supportedGenerationMethods\":[\"generateContent\"]},{\"name\":\"models/gemini-3.1-flash-tts-preview\",\"supportedGenerationMethods\":[\"generateContent\"]},{\"name\":\"models/embedding-1\",\"supportedGenerationMethods\":[\"embedContent\"]}]}")
+            var l: List<String>? = null; Mind.connect("gemini", "AIza") {}; await("gemini") { Mind.has("gemini") }; assertEquals("AIza", w.takeRequest().getHeader("x-goog-api-key"))
+            w.enqueue(sse("{\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"pienso\",\"thought\":true},{\"text\":\"Hola \"}]}}]}", "{\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"desde Gemini\"}]},\"finishReason\":\"STOP\"}]}")); a.chat("hola"); await("gemini contesta") { texts(a.sheets).any { "${it.text}" == "Hola desde Gemini" } }
+            w.takeRequest().let { assertEquals("/v1beta/models/gemini-flash-latest:streamGenerateContent?alt=sse", it.path); assertTrue(org.json.JSONObject(it.body.readUtf8()).getJSONObject("systemInstruction").getJSONArray("parts").length() == 1) }; a.sheets.clear()
+            // ChatGPT
+            st.ai = "chatgpt"; json("{\"data\":[{\"id\":\"gpt-6.2-sol\",\"created\":2},{\"id\":\"gpt-audio-mini\",\"created\":3},{\"id\":\"whisper-1\",\"created\":1}]}"); Mind.connect("chatgpt", "sk-o") {}; await("chatgpt") { Mind.has("chatgpt") }; w.takeRequest()
+            json("{\"data\":[{\"id\":\"gpt-6.2-sol\",\"created\":2},{\"id\":\"gpt-audio-mini\",\"created\":3}]}"); Mind.models("chatgpt") { x, _ -> l = x }; await("modelos") { l != null }; assertEquals(listOf("gpt-6.2-sol"), l); w.takeRequest()
+            w.enqueue(sse("{\"type\":\"response.output_text.delta\",\"delta\":\"Hola desde ChatGPT\"}", "{\"type\":\"response.completed\"}")); a.chat("hola"); await("chatgpt contesta") { texts(a.sheets).any { "${it.text}" == "Hola desde ChatGPT" } }
+            w.takeRequest().let { r -> assertEquals("/v1/responses", r.path); assertEquals("Bearer sk-o", r.getHeader("Authorization")); assertFalse("no se queda guardada allá", org.json.JSONObject(r.body.readUtf8()).getBoolean("store")) }
+            json("{\"error\":{\"code\":\"insufficient_quota\",\"message\":\"x\"}}", 429); tap("seguir"); type("otra"); await("sin saldo") { texts(a.sheets).any { "no tiene saldo" in it.text } }
+            st.aiHere = "su app"; assertFalse(Mind.here())
+        } finally { w.shutdown(); Mind.base.putAll(real); for (k in real.keys) Mind.forget(k); st.aiHere = "aquí"; st.aiSee = "no"; st.ai = ""; ChatUi.talk.clear() }
+    }
+
+    @Test fun perfiles() {
+        start(); val st = App.store; assertNull(Profiles.badge); val favs = st.favs!!; val panel = st.panel; val day = st.themeDay
+        a.openExtras(); shot("perfiles-0-funciones"); a.sheets.clear(); Extras.set("perfiles", true); a.openProfiles(); shot("perfiles-1"); assertEquals("casa", Profiles.now!!.name)
+        // cada uno recuerda lo suyo
+        a.command("/perfil trabajo"); settle(); assertEquals("trabajo", Profiles.badge); assertEquals("empieza igual", favs, st.favs); assertTrue(texts(a.home).any { it.text.endsWith("· TRABAJO") })
+        st.favs = favs.drop(2); st.panel = panel.take(2); st.themeDay = "lcd"; st.setGesture("gRight", "luz"); a.setProfile("1"); settle(); assertEquals(favs, st.favs); assertEquals(panel, st.panel); assertEquals(day, st.themeDay); assertEquals("los gestos no van con el perfil", "luz", Gesture.of("gRight").act); st.setGesture("gRight", "no")
+        a.profile("2"); settle(); assertEquals(favs.drop(2), st.favs); assertEquals("lcd", st.themeDay); shot("perfiles-2-trabajo"); a.profile("3"); settle(); assertEquals("emperador", st.themeDay); a.profile("1")
+        // horario: entra solo, respeta lo que cambies a mano y regresa al de siempre
+        a.openProfiles(); tap("trabajo"); shot("perfiles-3-menu"); tap("horario"); tap("lunes a viernes"); type("9-18"); assertTrue(texts(a.sheets).any { it.text == "lun–vie 9–18" }); a.sheets.clear()
+        fun at(d: Int, h: Int) = java.time.LocalDateTime.of(2027, 1, 3 + d, h, 0)
+        st.profDue = ""; assertFalse(Profiles.tick(at(1, 8))); assertTrue(Profiles.tick(at(1, 9))); assertEquals("2", st.profNow); assertFalse(Profiles.tick(at(1, 10)))
+        Profiles.use("3"); assertFalse("a mano se respeta", Profiles.tick(at(1, 12))); assertEquals("3", st.profNow); assertTrue("al terminar, el de siempre", Profiles.tick(at(1, 18))); assertEquals("1", st.profNow)
+        // eliminar se deshace; el respaldo se los lleva
+        a.rebuild(); a.openProfiles(); tap("noche"); tap("eliminar"); assertEquals(2, Profiles.list.size); shot("perfiles-4-deshacer"); tap("deshacer", root = a.window.decorView); assertEquals(listOf("casa", "trabajo", "noche"), Profiles.list.map { it.name })
+        val back = st.export(); Profiles.list = Profiles.list.take(1); st.import(back); assertEquals(3, Profiles.list.size); assertEquals(favs.drop(2), Profiles.list[1].data.getString("favs").let { org.json.JSONArray(it).strings() })
+        Profiles.use("2"); Extras.set("perfiles", false); assertEquals("al apagarlos quedas en el de siempre", favs, st.favs); assertNull(Profiles.badge)
+    }
+
+    @Test fun deshacer() {
+        start(); val st = App.store; val favs = st.favs!!; val e = App.repo.byKey(favs[1])!!
+        fun menu(key: String) { val v = View(a); a.javaClass.getDeclaredMethod("appMenu", Entry::class.java, View::class.java).apply { isAccessible = true }.invoke(a, App.repo.byKey(key), a.dial); settle() }
+        menu(e.key); tap("quitar de favoritos"); assertFalse(e.key in st.favs!!); shot("deshacer-1"); tap("deshacer", root = a.window.decorView); assertEquals("vuelve a su lugar", favs, st.favs)
+        menu(e.key); tap("ocultar"); assertTrue(e.key in st.hidden); a.command("/deshacer"); assertFalse(e.key in st.hidden)
+        st.mine = listOf(Mine(1, "Uno", "luz"), Mine(2, "Dos", "ia")); App.repo.reload(); await("atajos") { App.repo.byKey("a:1") != null }; st.favs = listOf("a:1") + favs
+        menu("a:1"); tap("eliminar atajo"); assertEquals(1, st.mine.size); assertEquals(favs, st.favs); a.undo(); assertEquals(listOf("Uno", "Dos"), st.mine.map { it.name }); assertEquals("a:1", st.favs!![0]); st.favs = favs; st.mine = emptyList()
+        // panel: el widget de Android se guarda hasta que ya no hay vuelta atrás
+        fun widget() = App.host.allocateAppWidgetId().also { shadowOf(android.appwidget.AppWidgetManager.getInstance(a)).addBoundWidget(it, android.appwidget.AppWidgetProviderInfo().apply { provider = android.content.ComponentName("x", "y") }) }
+        val id = widget(); val id2 = widget();
+        val was = listOf(Store.Item("m", "luna"), Store.Item("w", "$id", 100), Store.Item("w", "$id2", 100), Store.Item("m", "memo")); st.panel = was
+        fun item(i: Int) { a.javaClass.getDeclaredMethod("itemMenu", Int::class.java).apply { isAccessible = true }.invoke(a, i); settle(); tap("quitar") }
+        item(1); assertEquals(3, st.panel.size); a.undo(); assertEquals(was, st.panel); item(1); item(1); assertEquals(2, st.panel.size); a.undo(); assertEquals("solo vuelve lo último", listOf("luna", "$id2", "memo"), st.panel.map { it.id })
+        a.undo(); assertNull(App.undo.last); a.command("/deshacer"); settle()
+    }
+
     @Test fun novedadesAlActualizar() {
         start(); assertEquals("recién instalado no hay nada que contar", 0, a.sheets.childCount)
         App.store.newsFrom = 22; c.pause().resume(); shot("novedades"); assertTrue(texts(a.sheets).any { it.text == "Modo auto, segunda vuelta" }); assertFalse(texts(a.sheets).any { it.text == "Una mano" })
         c.newIntent(Intent()); assertEquals(0, a.sheets.childCount); c.pause().resume(); assertEquals("el botón de inicio no las da por vistas", 1, a.sheets.childCount)
         tap("entendido"); assertEquals(0, App.store.newsFrom); c.pause().resume(); assertEquals(0, a.sheets.childCount)
-        App.store.newsFrom = 20; c.pause().resume(); shot("novedades-todas"); tap("gestos →"); assertEquals(0, App.store.newsFrom); assertTrue(texts(a.sheets).any { it.text == "doble toque" })
+        App.store.newsFrom = 20; c.pause().resume(); shot("novedades-todas"); tap("tu ia →"); assertEquals(0, App.store.newsFrom); assertTrue(texts(a.sheets).any { it.text == "2. pegarla" })
     }
 
     @Test fun autoGiraElTelefonoYLoDejaIgual() {

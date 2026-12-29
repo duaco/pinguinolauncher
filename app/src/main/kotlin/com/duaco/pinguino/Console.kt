@@ -52,6 +52,11 @@ interface Shell {
     fun sketch(new: Boolean)
     fun chance(coin: Boolean)
     fun update()
+    /** Pregunta a la IA aquí mismo; vacío = seguir la plática. */
+    fun chat(q: String)
+    fun undo()
+    /** null = elegir de la lista. */
+    fun profile(id: String?)
     fun setClock(id: String)
     fun setAi(id: String)
     fun setLang(id: String)
@@ -66,7 +71,7 @@ class Console(private val sh: Shell) {
     private fun view(url: String) = go(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
     private fun setting(a: String) = { go(Intent(a)); Unit }
 
-    fun askAi(q: String) = Ai.main().open(sh.ctx, q)
+    fun askAi(q: String) = if (Mind.here()) sh.chat(q) else Ai.main().open(sh.ctx, q)
     private fun web(q: String) = runCatching {
         sh.ctx.startActivity(Intent(Intent.ACTION_WEB_SEARCH).putExtra(SearchManager.QUERY, q).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }.onFailure { view("https://www.google.com/search?q=" + Uri.encode(q)) }
@@ -134,6 +139,9 @@ class Console(private val sh: Shell) {
         Command("mano|hand", tr("usarlo con una mano", "one-handed use"), choices = { (Hand.presets.keys).map { shown(it) } + tr("ajustar", "adjust") }) { a ->
             if (tr("ajustar", "adjust").startsWith(normalize(a))) Action(tr("ajustar", "adjust"), tr("una mano", "one hand")) { sh.setHand(null) }
             else Hand.presets.keys.firstOrNull { shown(it).startsWith(normalize(a)) }?.let { p -> Action(shown(p), tr("una mano", "one hand")) { sh.setHand(p) } } },
+        Command("perfil|profile", tr("cambia tus apps, panel y tema", "switches your apps, panel and theme"), choices = { Profiles.list.map { it.name } }, extra = "perfiles") { a ->
+            Profiles.list.let { l -> l.firstOrNull { normalize(it.name) == normalize(a) } ?: l.firstOrNull { normalize(it.name).startsWith(normalize(a)) } }?.let { p -> Action(p.name, tr("perfil", "profile")) { sh.profile(p.id) } } },
+        Command("deshacer|undo", tr("recupera lo último que quitaste", "brings back the last thing you removed"), false) { Action(App.undo.last?.text ?: tr("nada que deshacer", "nothing to undo"), tr("deshacer", "undo")) { sh.undo() } },
         Command("auto|car", tr("mapa y música para manejar", "map and music for driving"), false, extra = "auto") { Action(tr("modo auto", "car mode"), "pingüino") { sh.car() } },
         Command("ocultas|hidden", tr("apps escondidas", "apps you hid"), false) { Action(tr("apps ocultas", "hidden apps"), "pingüino") { sh.showHidden() } },
         Command("config", tr("ajustes de pingüino", "pingüino settings"), false) { Action(tr("configurar", "settings"), "pingüino") { sh.openSettings() } },
@@ -186,7 +194,7 @@ class Console(private val sh: Shell) {
             '/' -> slash(q.drop(1))
             '@' -> mention(q.drop(1))
             '#' -> phone.filter { (n, _) -> hits(n, q.drop(1)) }.map { (n, a) -> Action("#$n", tr("ajuste", "setting"), run = setting(a)) }
-            '?' -> if (q.length > 1 && q.drop(1).isNotBlank()) typed(q) else starters.map { Action(it.trim() + "…", "", fill = "?$it") }
+            '?' -> if (q.length > 1 && q.drop(1).isNotBlank()) typed(q) else (if (Mind.here() && App.store.aiSee == "sí") listOf(tr("¿cómo viene mi día?", "how does my day look?")) else emptyList()).map { s -> Action(s, Ai.main().id) { askAi(s) } } + starters.map { Action(it.trim() + "…", "", fill = "?$it") }
             '+' -> if (q.drop(1).isNotBlank()) typed(q) else App.store.notes.filter { !it.done }.take(5).map { n ->
                 Action(n.text, tr("hecho", "done")) { App.store.notes = App.store.notes.map { if (it.text == n.text) Store.Note(it.text, true) else it }; App.repo.toast(tr("Hecho: ${n.text}", "Done: ${n.text}")) } }
                 .ifEmpty { listOf(Action(tr("escribe una nota", "write a note"), "memo", fill = "+")) }
