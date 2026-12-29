@@ -557,6 +557,8 @@ class ScreenTest {
         await("en el cajón") { App.repo.all.any { it.label == "Cambiar piel" } }; shot("gestos-4-atajos"); a.sheets.clear()
         val e = App.repo.search("piel")[0]; App.repo.launch(e, null); settle(); assertEquals("lcd", st.themeDay); assertEquals(1, st.use(e.key).toInt()); st.favs = listOf(e.key) + st.favs!!; assertEquals("Cambiar piel", App.repo.favs()[0].label)
         val sm = a.getSystemService(android.content.pm.ShortcutManager::class.java); assertTrue(sm.dynamicShortcuts.map { it.shortLabel }.containsAll(listOf("Cambiar piel", "sudoku", "linterna"))); assertTrue(sm.dynamicShortcuts.none { it.shortLabel == "ventas" })
+        // Android avisa que cambiaron nuestros propios atajos: no debe volver a leer todo
+        settle(); val n = App.repo.reloads; val la = shadowOf(a.getSystemService(android.content.pm.LauncherApps::class.java)); la.addDynamicShortcut(sm.dynamicShortcuts[0]); settle(); assertEquals("sin ciclo", n, App.repo.reloads)
         // desde fuera: la puerta deja el encargo y el inicio lo cumple
         org.robolectric.Robolectric.buildActivity(DoActivity::class.java, Intent().putExtra("act", "sudoku")).create(); c.pause().resume(); settle(); assertNull(App.pending); await("sudoku") { a.sheets.childCount == 1 }; a.sheets.clear()
         // el que fabrica otra app

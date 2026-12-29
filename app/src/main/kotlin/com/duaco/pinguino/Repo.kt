@@ -52,12 +52,15 @@ class Repo(private val ctx: Context) {
             override fun onPackageChanged(p: String, u: UserHandle) = reload()
             override fun onPackagesAvailable(p: Array<String>, u: UserHandle, r: Boolean) = reload()
             override fun onPackagesUnavailable(p: Array<String>, u: UserHandle, r: Boolean) = reload()
-            override fun onShortcutsChanged(p: String, s: MutableList<ShortcutInfo>, u: UserHandle) = reload()
+            override fun onShortcutsChanged(p: String, s: MutableList<ShortcutInfo>, u: UserHandle) { if (p != ctx.packageName) reload() } // los nuestros los publica reload(): sería un ciclo
         }, App.main)
         reload()
     }
 
+    /** Cuántas veces se ha leído la lista. */
+    @Volatile var reloads = 0; private set
     fun reload() = io.execute {
+        reloads++
         val list = ArrayList<Entry>()
         for (user in la.profiles) {
             val serial = um.getSerialNumberForUser(user)

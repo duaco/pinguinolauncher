@@ -65,12 +65,15 @@ object Acts {
     }
 
     /** Lo que ofrecemos fuera del launcher (Rutinas de Samsung, el lápiz, otros inicios): tus atajos y las funciones que tengas encendidas. */
+    private var published = ""
     fun publish() {
         val sm = App.me.getSystemService(ShortcutManager::class.java) ?: return
         fun info(id: String, name: String, act: String) = ShortcutInfo.Builder(App.me, id).setShortLabel(name).setIcon(Icon.createWithResource(App.me, R.mipmap.ic_launcher))
             .setIntent(Intent(App.me, DoActivity::class.java).setAction("hacer").putExtra("act", act).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)).build()
         val l = App.store.mine.map { info("m${it.id}", App.store.customName("a:${it.id}") ?: it.name, it.act) } + own.filter { it.extra != null }.map { info(it.id, it.name, it.id) } + info("luz", tr("linterna", "flashlight"), "luz")
-        runCatching { sm.dynamicShortcuts = l.take(minOf(sm.maxShortcutCountPerActivity, 12)) }
+        val now = l.joinToString("\n") { "${it.id}|${it.shortLabel}|${it.intent?.getStringExtra("act")}" }
+        if (now == published) return // publicar avisa a todo el teléfono: solo si algo cambió
+        runCatching { sm.dynamicShortcuts = l.take(minOf(sm.maxShortcutCountPerActivity, 12)); published = now }
     }
 }
 

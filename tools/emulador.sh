@@ -167,6 +167,10 @@ read -r A L T R B <<< "$(box)"; C=$(( (R-L)/9 )); Y=$(( B-(R-L)+C/5 ))
 for i in 0 1 2 3 4 5 6 7 8; do x=$(( L+C*i+C/2 )); sh_ input stylus swipe $x $Y $x $(( Y+C*3/5 )) 150; done; sleep 2; shot 26-sudoku 0
 read -r D _ <<< "$(box)"; [ "${D:-0}" -gt "${A:-99}" ] && ok "sudoku: lee lo que escribe el lápiz ($A → $D)" || bad "sudoku: no leyó el lápiz ($A → $D)"
 
+# en reposo no debe trabajar: tiempo de CPU en 10 s, en centésimas
+cpu() { sh_ "cat /proc/\$(pidof $PKG)/stat" | awk '{print $14+$15}'; }
+sh_ input keyevent KEYCODE_HOME; sleep 8; C0=$(cpu); sleep 10; C1=$(cpu); [ $((C1-C0)) -lt 100 ] && ok "en reposo casi no trabaja ($((C1-C0)) de 1000)" || bad "trabaja en reposo: $((C1-C0)) de 1000"
+
 # gestos y atajos
 sh_ "sed 's#</map>#<string name=\"gClock\">rapidos</string><string name=\"mine\">[{\&quot;id\&quot;:1,\&quot;n\&quot;:\&quot;Mi atajo\&quot;,\&quot;a\&quot;:\&quot;cmd:/theme lcd\&quot;}]</string></map>#' $X > /data/local/tmp/p.xml; cat /data/local/tmp/p.xml > $X; kill -9 \$(pidof $PKG)"
 sh_ input keyevent KEYCODE_HOME; sleep 5
