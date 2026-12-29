@@ -32,7 +32,7 @@ class HomePage(private val ui: Ui, private val sig: Signals, private val cb: Cal
         fun prompt()
         fun askAi()
         fun focusMenu()
-        fun stopFocus()
+        fun stopFocus(); fun clock()
         fun update()
     }
 
@@ -46,13 +46,13 @@ class HomePage(private val ui: Ui, private val sig: Signals, private val cb: Cal
     private var spring: ValueAnimator? = null
     private var speech: String? = null; private var says = 0
     private var focusing = false
-    private var statusKind = 0 // 0 nada, 1 alarma, 2 evento, 3 versión nueva
+    private var statusKind = 0 // 0 nada, 1 alarma, 2 evento, 3 versión nueva, 4 mensaje de otra app
     private val hush = Runnable { speech = null; refreshStatus() }
 
     init {
         orientation = VERTICAL; clipChildren = false; clipToPadding = false; setPadding(ui.dp(24), ui.dp(12), ui.dp(24), ui.dp(10))
         addView(ui.row(date, View(context), batt).apply { getChildAt(1).layoutParams = lp(0, 1, 1f) }, lp(MATCH, WRAP))
-        clock.setOnClickListener { if (App.store.focusUntil > System.currentTimeMillis()) cb.stopFocus() else start(Intent(AlarmClock.ACTION_SHOW_ALARMS)) }
+        clock.setOnClickListener { if (App.store.focusUntil > System.currentTimeMillis()) cb.stopFocus() else cb.clock() }
         clock.setOnLongClickListener { ui.tick(clock, true); cb.focusMenu(); true }
         addView(clock, lp(MATCH, ui.dp(118), t = ui.dp(18)))
         status.maxLines = 2; status.gravity = Gravity.CENTER_VERTICAL
@@ -112,16 +112,17 @@ class HomePage(private val ui: Ui, private val sig: Signals, private val cb: Cal
         statusKind = 0
         status.text = when {
             speech != null -> speech
+            App.store.message.isNotEmpty() -> { statusKind = 4; App.store.message }
             focusing -> tr("bajo el agua. toca el reloj para salir a respirar.", "underwater. tap the clock to come up for air.")
             ev != null && (al == null || ev.at < al) -> { statusKind = 2; tr("${ev.title} en ${duration(ev.at - now)}", "${ev.title} in ${duration(ev.at - now)}") }
             al != null && al - now < 24 * 3_600_000L -> { statusKind = 1; tr("próxima alarma en ${duration(al - now)}", "next alarm in ${duration(al - now)}") }
             App.updates.found?.let { it.code != App.store.updateSkipped } == true -> { statusKind = 3; tr("hay una versión nueva. toca para actualizar.", "there's a new version. tap to update.") }
             else -> Wisdom.creedOfDay()
         }
-        status.setTextColor(if (speech != null) ui.t.ink else if (statusKind == 3) ui.t.accent else ui.t.dim)
+        status.setTextColor(if (speech != null) ui.t.ink else if (statusKind >= 3) ui.t.accent else ui.t.dim)
         if (statusKind == 0) { status.setOnClickListener(null); status.isClickable = false }
         else status.setOnClickListener {
-            if (statusKind == 3) cb.update() else start(if (statusKind == 1) Intent(AlarmClock.ACTION_SHOW_ALARMS) else Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_APP_CALENDAR))
+            if (statusKind == 4) { App.store.message = ""; refreshStatus() } else if (statusKind == 3) cb.update() else start(if (statusKind == 1) Intent(AlarmClock.ACTION_SHOW_ALARMS) else Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_APP_CALENDAR))
         }
     }
 

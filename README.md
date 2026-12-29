@@ -41,6 +41,10 @@ Busca apps, calcula (`15*4+2`) y convierte (`10 km a mi`). Como en el chat de un
 
 **Notas a mano:** hojas sin fondo con presión, tres tintas y borrador en el botón del S Pen. En el panel escribes directo sobre el widget. Se guardan como texto en el teléfono; solo salen si las compartes o las mandas a tu IA. Sin lápiz, dibujas con el dedo y mueves la hoja con dos.
 
+**Gestos y atajos:** ajustes → gestos y atajos. Cada gesto del inicio hace lo que elijas: algo de Pingüino, una app, un atajo de otra app, una orden de la consola o una tarea de Tasker. Lo mismo puedes guardarlo como atajo con tu nombre; sale en el cajón y la búsqueda como una app más. Para agregar una acción: una línea y su caso en `Acts.kt`.
+
+**Tasker:** con su permiso y "permitir acceso externo", Pingüino corre tus tareas. Al revés, la acción *plugin → Pingüino* (también en apps compatibles con plugins de Locale) cambia el tema, deja un mensaje en el inicio, empieza una inmersión, abre el modo auto o ajusta la mano. Cada acción lleva una llave que solo se entrega al configurarla. Está en `Tasker.kt`.
+
 **Modo auto:** ajustes → modo auto, o `/auto`. Elige el Bluetooth de tu auto y, al conectarse, aparece una pantalla con pocas cosas y enormes: reloj, "¿a dónde?" por voz, tus destinos, y la música como una carretera que recorre el pingüino. Funciona en vertical, en horizontal y en media pantalla junto a Google Maps o Waze. Mientras está activo, el botón de inicio regresa a ella; al desconectarse, se cierra. No necesita Android Auto. Solo lee qué dispositivo se conectó. Con el permiso *girar también el mapa*, mantiene horizontal la pantalla dividida aunque el giro del teléfono esté bloqueado, y al salir deja tu ajuste como estaba. Está en `Car.kt`.
 
 **IA principal:** Claude, Gemini o ChatGPT. Ajustes → inteligencia artificial, o `/ia gemini`. Cambia `?`, la respuesta sugerida al buscar, mantener presionado el buscador y el doble toque. Las otras siguen en `@`. Gemini no tiene una forma documentada de recibir la pregunta: se le comparte y además queda copiada (igual en ChatGPT). Para agregar otra: una línea en `Ai.all`.

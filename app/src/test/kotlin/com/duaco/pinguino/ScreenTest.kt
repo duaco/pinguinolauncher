@@ -345,7 +345,7 @@ class ScreenTest {
     }
 
     @Test fun iaPrincipal() {
-        App.store.doubleTap = "claude"; assertEquals("ia", App.store.doubleTap) // ajuste de versiones anteriores
+        App.store.setGesture("doubleTap", "claude"); assertEquals("ia", Gesture.of("doubleTap").act) // ajuste de versiones anteriores
         start()
         fun k() = Console(a)
         fun next() = shadowOf(a).nextStartedActivity
@@ -375,7 +375,7 @@ class ScreenTest {
         }
         view("inicio"); a.pager.go(1, false); view("panel"); a.panel.scrollTo(0, 100000); view("panel-abajo"); a.pager.go(0, false)
         a.openDrawer(Repo.STAR, false); view("cajon"); a.drawer.input.setText("/"); view("comandos"); a.closeDrawer(false)
-        a.openSettings(); view("ajustes"); a.sheets.clear(); a.setHand(null); view("mano"); a.sheets.clear(); a.openCar(); view("auto"); a.sheets.clear(); a.showNews(0); view("novedades"); a.sheets.clear(); a.openExtras(); view("funciones"); a.sheets.clear(); Extras.set("sudoku", true); Extras.set("notas", true); NotasUi(a.ui(), a).list(); view("notas"); NotasUi(a.ui(), a).edit(); view("hoja"); a.sheets.clear(); SudokuUi(a.ui(), a).open(); await("sudoku") { find(a.sheets, SudokuBoard::class.java) != null }; view("sudoku"); a.sheets.clear(); a.showHelp(); view("ayuda"); a.sheets.clear()
+        a.openSettings(); view("ajustes"); a.sheets.clear(); a.setHand(null); view("mano"); a.sheets.clear(); a.openCar(); view("auto"); a.sheets.clear(); a.showNews(0); view("novedades"); a.sheets.clear(); a.openExtras(); view("funciones"); a.sheets.clear(); a.openGestures(); view("gestos"); ActsUi(a.ui(), a).pick("x") { _, _ -> }; view("elegir"); a.sheets.clear(); check("acciones", Acts.own.map { it.name }); Extras.set("sudoku", true); Extras.set("notas", true); NotasUi(a.ui(), a).list(); view("notas"); NotasUi(a.ui(), a).edit(); view("hoja"); a.sheets.clear(); SudokuUi(a.ui(), a).open(); await("sudoku") { find(a.sheets, SudokuBoard::class.java) != null }; view("sudoku"); a.sheets.clear(); a.showHelp(); view("ayuda"); a.sheets.clear()
         val k = Console(a)
         assertEquals(k.commands.size, k.commands.map { it.prefix }.toSet().size)
         for (q in listOf("/", "@", "#", "?", "+") + k.commands.filter { it.needsArg && it.prefix != "pass" }.map { "/${it.prefix} " }) check(q, k.exact(q).flatMap { listOf(it.title, it.hint) })
@@ -540,12 +540,62 @@ class ScreenTest {
         n.all.toList().forEach { n.drop(it) }; n.flush(); assertEquals(0, Notas(a).all.size); Extras.set("notas", false); Pen.forced = null
     }
 
+    private fun two(dy: Float) { val v = a.pager; val t = SystemClock.uptimeMillis(); val d = a.resources.displayMetrics.density
+        fun ev(act: Int, n: Int, y: Float) { val e = MotionEvent.obtain(t, SystemClock.uptimeMillis(), act, n, Array(n) { i -> MotionEvent.PointerProperties().apply { id = i; toolType = 1 } }, Array(n) { i -> MotionEvent.PointerCoords().apply { x = 100 * d + i * 120 * d; this.y = y } }, 0, 0, 1f, 1f, 0, 0, 0, 0); v.dispatchTouchEvent(e); e.recycle() }
+        val y = v.height / 2f; ev(MotionEvent.ACTION_DOWN, 1, y); ev(MotionEvent.ACTION_POINTER_DOWN or (1 shl 8), 2, y); for (i in 1..12) ev(MotionEvent.ACTION_MOVE, 2, y + dy * d * i / 12); ev(MotionEvent.ACTION_POINTER_UP or (1 shl 8), 2, y + dy * d); ev(MotionEvent.ACTION_UP, 1, y + dy * d); settle() }
+
+    @Test fun gestosYAtajos() {
+        start(); val st = App.store
+        assertEquals(listOf("luz", "ajustes", "notificaciones", "no", "no", "no", "alarmas"), Gesture.all.map { it.act }) // nada cambia hasta que tú quieras
+        a.openGestures(); shot("gestos-1"); tap("dos dedos abajo"); shot("gestos-2-elegir"); tap("algo de pingüino"); shot("gestos-3-propias"); tap("ajustes"); assertEquals("ajustes", Gesture.of("gTwoDown").act); assertTrue(texts(a.sheets).any { it.text == "ajustes" }); a.sheets.clear()
+        two(120f); assertEquals("dos dedos abajo", 1, a.sheets.childCount); a.sheets.clear(); two(-120f); assertEquals("arriba no tiene nada", 0, a.sheets.childCount); two(30f); assertEquals("un roce no cuenta", 0, a.sheets.childCount); assertEquals(View.GONE, a.drawer.visibility)
+        Gesture.of("gRight").act = "apps"; swipe(0f, 200f); assertEquals("a la derecha", View.VISIBLE, a.drawer.visibility); a.closeDrawer(false); assertEquals(0, a.pager.page)
+        swipe(0f, -200f); assertEquals("el panel sigue a la izquierda", 1, a.pager.page); a.pager.go(0, false); assertEquals(View.GONE, a.drawer.visibility)
+        // un atajo con nombre propio vive como una app más
+        a.openGestures(); tap("+ atajo"); tap("orden de consola"); texts(a.sheets).first { it is android.widget.EditText }.text = "/nada de esto"; tap("guardar"); assertEquals(0, st.mine.size)
+        tap("+ atajo"); tap("orden de consola"); texts(a.sheets).first { it is android.widget.EditText }.text = "/sudoku"; Extras.set("sudoku", true); texts(a.sheets).first { it is android.widget.EditText }.text = "/tema lcd"; tap("guardar"); texts(a.sheets).first { it is android.widget.EditText }.text = "Cambiar piel"; tap("guardar")
+        await("en el cajón") { App.repo.all.any { it.label == "Cambiar piel" } }; shot("gestos-4-atajos"); a.sheets.clear()
+        val e = App.repo.search("piel")[0]; App.repo.launch(e, null); settle(); assertEquals("lcd", st.themeDay); assertEquals(1, st.use(e.key).toInt()); st.favs = listOf(e.key) + st.favs!!; assertEquals("Cambiar piel", App.repo.favs()[0].label)
+        val sm = a.getSystemService(android.content.pm.ShortcutManager::class.java); assertTrue(sm.dynamicShortcuts.map { it.shortLabel }.containsAll(listOf("Cambiar piel", "sudoku", "linterna"))); assertTrue(sm.dynamicShortcuts.none { it.shortLabel == "ventas" })
+        // desde fuera: la puerta deja el encargo y el inicio lo cumple
+        org.robolectric.Robolectric.buildActivity(DoActivity::class.java, Intent().putExtra("act", "sudoku")).create(); c.pause().resume(); settle(); assertNull(App.pending); await("sudoku") { a.sheets.childCount == 1 }; a.sheets.clear()
+        // el que fabrica otra app
+        val pm = shadowOf(a.packageManager); val maker = android.content.ComponentName("com.otra", "com.otra.Fabrica"); pm.addOrUpdateActivity(android.content.pm.ActivityInfo().apply { packageName = maker.packageName; name = maker.className; exported = true; nonLocalizedLabel = "Fábrica" }); pm.addIntentFilterForActivity(maker, android.content.IntentFilter(Intent.ACTION_CREATE_SHORTCUT).apply { addCategory(Intent.CATEGORY_DEFAULT) })
+        fun make(i: Intent): String? { var got: String? = null; ActsUi(a.ui(), a).pick("x") { act, _ -> got = act }; tap("un atajo de otra app"); val row = texts(a.sheets).last { it.isShown || true && it.text.isNotEmpty() }; (row.parent as View).performClick(); settle(); shadowOf(a).receiveResult(shadowOf(a).nextStartedActivityForResult.intent, android.app.Activity.RESULT_OK, Intent().putExtra(Intent.EXTRA_SHORTCUT_INTENT, i).putExtra(Intent.EXTRA_SHORTCUT_NAME, "Llamar a mamá | casa")); settle(); a.sheets.clear(); return got }
+        while (shadowOf(a).nextStartedActivityForResult != null) Unit
+        val got = make(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("tel:123")).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))!!; assertEquals("Llamar a mamá | casa", Acts.name(got)); while (shadowOf(a).nextStartedActivity != null) Unit
+        Acts.run(got, a); shadowOf(a).nextStartedActivity.let { assertEquals("tel:123", it.dataString); assertEquals(Intent.FLAG_ACTIVITY_NEW_TASK, it.flags) }
+        assertNull("no puede abrir lo nuestro por dentro", make(Intent().setClassName(a.packageName, DoActivity::class.java.name)))
+        // eliminar
+        ActsUi(a.ui(), a).edit(st.mine[0]); tap("eliminar"); await("fuera") { App.repo.byKey(e.key) == null }; assertFalse(e.key in st.favs!!)
+        st.message = ""; Gesture.all.forEach { it.act = it.first }; Extras.set("sudoku", false)
+    }
+
+    @Test fun taskerEnLosDosSentidos() {
+        start(); assertFalse(Tasker.here); val app = shadowOf(a.application)
+        shadowOf(a.packageManager).installPackage(android.content.pm.PackageInfo().apply { packageName = "net.dinglisch.android.taskerm"; applicationInfo = android.content.pm.ApplicationInfo().apply { packageName = "net.dinglisch.android.taskerm" } })
+        assertTrue(Tasker.here); fun sent() = app.broadcastIntents.filter { it.action == "net.dinglisch.android.tasker.ACTION_TASK" }
+        a.openGestures(); shot("tasker-1-permiso"); a.sheets.clear(); Acts.run("tasker:Casa", a); assertEquals("sin permiso no se manda", 0, sent().size)
+        app.grantPermissions(Tasker.PERMISSION); Acts.run("tasker:Llegué a casa", a); sent().single().let { assertEquals("Llegué a casa", it.getStringExtra("task_name")); assertEquals("net.dinglisch.android.taskerm", it.`package`) }
+        // Tasker nos configura y nos llama
+        val ed = org.robolectric.Robolectric.buildActivity(PluginEdit::class.java, Intent("com.twofortyfouram.locale.intent.action.EDIT_SETTING")).setup(); settle()
+        fun all(v: View): List<android.widget.TextView> = if (v is android.widget.TextView) listOf(v) else (v as? android.view.ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } }.orEmpty()
+        val root = ed.get().window.decorView; all(root).first { it.text == "poner un mensaje" }.let { (it.parent as View).performClick() }; settle(); all(root).first { it is android.widget.EditText }.text = "llegó el paquete"; all(root).first { it.text == "guardar" }.performClick()
+        val r = shadowOf(ed.get()).resultIntent; assertEquals("mensaje: llegó el paquete", r.getStringExtra(Plugin.BLURB)); val b = r.getBundleExtra(Plugin.BUNDLE)!!
+        fun fire(x: android.os.Bundle) = PluginReceiver().onReceive(a, Intent(Plugin.FIRE).putExtra(Plugin.BUNDLE, x))
+        fire(android.os.Bundle(b).apply { putString("llave", "inventada") }); assertEquals("", App.store.message); fire(android.os.Bundle()); assertEquals("", App.store.message)
+        fire(b); settle(); assertTrue(texts(a.home).any { it.text == "llegó el paquete" }); shot("tasker-2-mensaje"); texts(a.home).first { it.text == "llegó el paquete" }.performClick(); settle(); assertEquals("", App.store.message)
+        fire(Plugin.bundle("tema", "hielo")); settle(); assertEquals("hielo", App.store.themeDay); fire(Plugin.bundle("tema", "no existe")); assertEquals("hielo", App.store.themeDay)
+        fire(Plugin.bundle("foco", "25")); assertTrue(App.store.focusUntil > 0); fire(Plugin.bundle("foco", "0")); assertEquals(0, App.store.focusUntil); fire(Plugin.bundle("mano", "zurdo")); assertEquals("zurdo", Hand.preset); Hand.apply("normal")
+        assertFalse("la llave no sale en el respaldo", App.store.export().contains(App.store.pluginKey))
+    }
+
     @Test fun novedadesAlActualizar() {
         start(); assertEquals("recién instalado no hay nada que contar", 0, a.sheets.childCount)
         App.store.newsFrom = 22; c.pause().resume(); shot("novedades"); assertTrue(texts(a.sheets).any { it.text == "Modo auto, segunda vuelta" }); assertFalse(texts(a.sheets).any { it.text == "Una mano" })
         c.newIntent(Intent()); assertEquals(0, a.sheets.childCount); c.pause().resume(); assertEquals("el botón de inicio no las da por vistas", 1, a.sheets.childCount)
         tap("entendido"); assertEquals(0, App.store.newsFrom); c.pause().resume(); assertEquals(0, a.sheets.childCount)
-        App.store.newsFrom = 20; c.pause().resume(); shot("novedades-todas"); tap("funciones →"); assertEquals(0, App.store.newsFrom); assertTrue(texts(a.sheets).any { it.text == "modo auto" })
+        App.store.newsFrom = 20; c.pause().resume(); shot("novedades-todas"); tap("gestos →"); assertEquals(0, App.store.newsFrom); assertTrue(texts(a.sheets).any { it.text == "doble toque" })
     }
 
     @Test fun autoGiraElTelefonoYLoDejaIgual() {

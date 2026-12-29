@@ -22,7 +22,15 @@ class Store(ctx: Context) {
     var clock get() = str("clock", "lcd"); set(v) = put("clock", v)
     var swipeKeys get() = str("swipeKeys", "no"); set(v) = put("swipeKeys", v)
     var icons get() = str("icons", "1bit"); set(v) = put("icons", v)
-    var doubleTap get() = str("doubleTap", "luz").let { if (it == "claude") "ia" else it }; set(v) = put("doubleTap", v)
+    fun gesture(k: String, d: String) = str(k, d)
+    fun setGesture(k: String, v: String) = put(k, v)
+    var mine: List<Mine>
+        get() = JSONArray(str("mine", "[]")).let { a -> List(a.length()) { a.getJSONObject(it).run { Mine(getLong("id"), getString("n"), getString("a")) } } }
+        set(v) = put("mine", JSONArray(v.map { JSONObject().put("id", it.id).put("n", it.name).put("a", it.act) }).toString())
+    /** Lo que otra app (Tasker) quiso dejarte en el inicio. */
+    var message get() = str("message", ""); set(v) = put("message", v)
+    /** La llave de las acciones que configuras en Tasker. No sale en el respaldo. */
+    val pluginKey: String get() = str("pluginKey", "").ifEmpty { java.util.UUID.randomUUID().toString().also { put("pluginKey", it) } }
     var penguin get() = str("penguin", "sí"); set(v) = put("penguin", v)
     var haptics get() = str("haptics", "sí"); set(v) = put("haptics", v)
     var autoLaunch get() = str("autoLaunch", "no"); set(v) = put("autoLaunch", v)
@@ -145,8 +153,8 @@ class Store(ctx: Context) {
 
     private companion object {
         const val DEFAULT_PANEL = """[{"t":"m","id":"calendario"},{"t":"m","id":"casa"},{"t":"m","id":"nido"},{"t":"m","id":"luna","half":true},{"t":"m","id":"sistema","half":true},{"t":"m","id":"memo"},{"t":"m","id":"bitacora"},{"t":"m","id":"colonia"}]"""
-        val PORTABLE = setOf("themeDay", "themeNight", "font", "size", "clock", "ai", "lang", "swipeKeys", "icons", "doubleTap", "penguin", "haptics", "autoLaunch", "autoUpdate",
-            "habit", "favs", "hidden", "names", "use", "notes", "habitDays", "panel", "carTurn", "carAwake", "carLock", "carMap", "carSplit", "carPlay", "carMusic", "carPlaces", "carSpots", "extra.ventas", "extra.casa", "extra.auto", "extra.sudoku", "extra.notas") + Hand.base.keys
+        val PORTABLE = setOf("themeDay", "themeNight", "font", "size", "clock", "ai", "lang", "swipeKeys", "icons", "mine", "penguin", "haptics", "autoLaunch", "autoUpdate",
+            "habit", "favs", "hidden", "names", "use", "notes", "habitDays", "panel", "carTurn", "carAwake", "carLock", "carMap", "carSplit", "carPlay", "carMusic", "carPlaces", "carSpots", "extra.ventas", "extra.casa", "extra.auto", "extra.sudoku", "extra.notas") + Hand.base.keys + Gesture.KEYS
     }
 }
 

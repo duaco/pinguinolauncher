@@ -20,6 +20,8 @@ import java.util.concurrent.Executors
 class Entry(
     val key: String, val original: String, val pkg: String, val user: UserHandle,
     val info: LauncherActivityInfo? = null, val shortcut: ShortcutInfo? = null, custom: String? = null,
+    /** Un atajo tuyo: qué hace, según [Acts]. */
+    val act: String? = null,
 ) {
     val label = custom ?: original
     val norm = normalize(label)
@@ -73,6 +75,8 @@ class Repo(private val ctx: Context) {
                 }
             }
         }
+        for (m in App.store.mine) { val key = "a:${m.id}"; list += Entry(key, m.name, ctx.packageName, android.os.Process.myUserHandle(), custom = App.store.customName(key), act = m.act) }
+        Acts.publish()
         list.sortWith(compareBy({ it.section == '#' }, { it.norm }))
         App.main.post { all = list; loaded = true; refilter() }
     }
@@ -120,6 +124,7 @@ class Repo(private val ctx: Context) {
 
     fun launch(e: Entry, from: View?) {
         val opts = from?.let { ActivityOptions.makeScaleUpAnimation(it, 0, 0, it.width, it.height).toBundle() }
+        if (e.act != null) { App.live?.get()?.let { Acts.run(e.act, it) }; return App.store.recordLaunch(e.key, LocalTime.now().hour) }
         try {
             if (e.shortcut != null) la.startShortcut(e.pkg, e.shortcut.id, null, opts, e.user)
             else la.startMainActivity(e.info!!.componentName, e.user, null, opts)
@@ -138,6 +143,9 @@ class Repo(private val ctx: Context) {
     }.getOrDefault(emptyList())
 
     fun startShortcut(s: ShortcutInfo) { runCatching { la.startShortcut(s, null, null) }.onFailure { toast(tr("Atajo no disponible", "Shortcut unavailable")) } }
+
+    fun startShortcut(pkg: String, id: String, serial: Long) { runCatching { la.startShortcut(pkg, id, null, null, um.getUserForSerialNumber(serial)!!) }.onFailure { toast(tr("Atajo no disponible", "Shortcut unavailable")) } }
+    fun serial(u: UserHandle) = um.getSerialNumberForUser(u)
 
     fun unpin(e: Entry) = runCatching {
         la.pinShortcuts(e.pkg, pinned(e.pkg, e.user).map { it.id } - e.shortcut!!.id, e.user); reload()

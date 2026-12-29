@@ -30,6 +30,10 @@ class App : Application() {
         /** Se leen del disco la primera vez que hacen falta. */
         val notas by lazy { Notas(me) }
         lateinit var updates: Updates
+        /** La pantalla de inicio, si está viva. */
+        var live: java.lang.ref.WeakReference<HomeActivity>? = null
+        /** Un atajo pedido desde fuera; lo cumple el inicio al aparecer. */
+        var pending: String? = null
         lateinit var host: AppWidgetHost
         lateinit var audio: android.media.AudioManager
         val main = Handler(Looper.getMainLooper())

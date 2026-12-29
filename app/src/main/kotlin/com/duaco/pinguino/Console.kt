@@ -232,7 +232,7 @@ class Console(private val sh: Shell) {
         fun id(e: Entry) = e.norm.replace(" ", "")
         val word = normalize(s.substringBefore(' ')); val text = s.substringAfter(' ', "").trim()
         val targets = targets
-        val apps = App.repo.visible.filter { it.shortcut == null && targets.none { t -> t.id == id(it) } }
+        val apps = App.repo.visible.filter { it.shortcut == null && it.act == null && targets.none { t -> t.id == id(it) } }
         if (' ' !in s) return targets.filter { hits(it.id, word) || word.length > 2 && hits(it.help, word) }.map { Action("@${it.id}", it.help, fill = "@${it.id} ") } +
             apps.filter { hits(it.label, word) || id(it).startsWith(word) }.sortedByDescending { App.store.use(it.key) }.take(if (word.isEmpty()) 12 else 8).map { Action("@${id(it)}", tr("enviar texto", "send text"), fill = "@${id(it)} ") }
         targets.firstOrNull { it.id == word }?.let { t -> return listOf(if (text.isEmpty()) Action("@${t.id} …", t.help, fill = "@${t.id} ") else Action(text, t.id) { t.send(text) }) }

@@ -17,13 +17,15 @@ class Pager(ui: Ui, private val cb: Callback) : FrameLayout(ui.ctx) {
     interface Callback { fun up(); fun down(); fun hold(); fun doubleTap(); fun page(i: Int)
         /** Se está jalando: dy con signo, tension de 0 a 1 (truena), x del dedo, y0 donde se agarró. */
         fun pull(dy: Float, tension: Float, x: Float, y0: Float)
+        /** Dos dedos, o uno hacia la derecha donde ya no hay página. */
+        fun two(up: Boolean); fun right()
         /** Se soltó antes de llegar al punto. */
         fun let()
     }
 
     var page = 0; private set
     private var pos = 0f
-    private var x0 = 0f; private var y0 = 0f; private var from = 0f; private var mode = 0 // 0 quieto, 1 horizontal, 2 vertical, 3 vertical ya atendido
+    private var x0 = 0f; private var y0 = 0f; private var from = 0f; private var mode = 0 // 0 quieto, 1 horizontal, 2 vertical, 3 vertical ya atendido, 4 dos dedos, 5 ya atendidos
     private val slop = ViewConfiguration.get(context).scaledTouchSlop
     private val reach = ui.dp(Hand.pull); private val reachDown = ui.dp(DOWN) // hasta aquí hay que jalar
     private var vt: VelocityTracker? = null
@@ -51,6 +53,7 @@ class Pager(ui: Ui, private val cb: Callback) : FrameLayout(ui.ctx) {
     override fun onInterceptTouchEvent(e: MotionEvent): Boolean {
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> { val moving = anim?.isRunning == true; begin(e); if (moving) mode = 1 } // atrapa la página en el aire
+            MotionEvent.ACTION_POINTER_DOWN -> two(e)
             MotionEvent.ACTION_MOVE -> { vt?.addMovement(e); decide(e) }
         }
         return mode != 0
@@ -64,6 +67,10 @@ class Pager(ui: Ui, private val cb: Callback) : FrameLayout(ui.ctx) {
         } else if (page == 0 && dy > slop * 1.2f && dy > dx) mode = 2
     }
 
+    private var ym = 0f
+    private fun mid(e: MotionEvent) = (e.getY(0) + e.getY(1)) / 2
+    private fun two(e: MotionEvent) { if (page != 0 || mode == 1 || mode == 3 || mode == 5) return; if (mode == 2) cb.let(); mode = 4; ym = mid(e); MotionEvent.obtain(e).run { action = MotionEvent.ACTION_CANCEL; taps.onTouchEvent(this); recycle() } }
+
     private fun drag(e: MotionEvent) {
         val dy = e.y - y0
         // si agarraste muy arriba no cabe el jalón completo: se acorta
@@ -74,11 +81,12 @@ class Pager(ui: Ui, private val cb: Callback) : FrameLayout(ui.ctx) {
 
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(e: MotionEvent): Boolean {
-        taps.onTouchEvent(e)
+        if (mode < 4) taps.onTouchEvent(e)
         if (e.actionMasked != MotionEvent.ACTION_DOWN) vt?.addMovement(e)
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> if (mode == 0) begin(e)
-            MotionEvent.ACTION_MOVE -> { decide(e); if (mode == 2) drag(e); if (mode == 1) place((from - (e.x - x0) / width).coerceIn(-.04f, childCount - .96f)) }
+            MotionEvent.ACTION_POINTER_DOWN -> two(e)
+            MotionEvent.ACTION_MOVE -> { decide(e); if (mode == 4 && e.pointerCount > 1) { val d = mid(e) - ym; if (abs(d) > reachDown * .8f) { mode = 5; cb.two(d < 0) } }; if (mode == 2) drag(e); if (mode == 1) place((from - (e.x - x0) / width).coerceIn(-.04f, childCount - .96f)) }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                 vt?.computeCurrentVelocity(1000); val v = vt?.xVelocity ?: 0f; vt?.recycle(); vt = null
                 val fling = 500 * resources.displayMetrics.density
@@ -86,6 +94,7 @@ class Pager(ui: Ui, private val cb: Callback) : FrameLayout(ui.ctx) {
                 if (mode == 2 && e.actionMasked == MotionEvent.ACTION_UP) drag(e)
                 if (mode == 2) cb.let()
                 if (mode == 1 && e.actionMasked == MotionEvent.ACTION_UP) pos = (from - (e.x - x0) / width).coerceIn(0f, childCount - 1f)
+                if (mode == 1 && page == 0 && from == 0f && e.actionMasked == MotionEvent.ACTION_UP && e.x - x0 > reachDown * .7f) cb.right()
                 if (mode == 1) go(if (v < -fling) page + 1 else if (v > fling) page - 1 else Math.round(pos))
                 else if (pos != page.toFloat()) go(page)
                 mode = 0

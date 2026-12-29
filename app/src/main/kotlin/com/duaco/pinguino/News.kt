@@ -5,6 +5,10 @@ class News(val since: Int, val title: String, val lines: List<String>, val go: S
     companion object {
         /** Función y no valor: el idioma puede cambiar. */
         fun all() = listOf(
+            News(29, tr("Gestos, atajos y Tasker", "Gestures, shortcuts and Tasker"), listOf(
+                tr("Elige qué hace cada gesto del inicio: doble toque, dos dedos, deslizar a la derecha, tocar el reloj…", "Choose what each home gesture does: double tap, two fingers, swipe right, tapping the clock…"),
+                tr("Crea atajos con tu nombre: una app, una orden de la consola o algo de otra app. Van al cajón y al inicio.", "Make shortcuts with your own name: an app, a console command or something from another app. They go in the drawer and on your home screen."),
+                tr("Tasker: corre sus tareas con un gesto, y deja que cambie el tema o te ponga un mensaje en el inicio.", "Tasker: run its tasks with a gesture, and let it change the theme or leave a message on your home screen.")), "gestos"),
             News(28, tr("Sudoku y notas a mano", "Sudoku and handwritten notes"), listOf(
                 tr("Un sudoku nuevo cada día, el mismo para todos. Con el S Pen escribes el número en la casilla y aprende tu letra.", "A new sudoku every day, the same for everyone. With the S Pen you write the digit in the cell, and it learns your handwriting."),
                 tr("Notas a mano: escribe directo en el panel, y pásalas a texto con tu IA.", "Handwritten notes: write right on the panel, and turn them into text with your AI."),

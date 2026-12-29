@@ -167,6 +167,14 @@ read -r A L T R B <<< "$(box)"; C=$(( (R-L)/9 )); Y=$(( B-(R-L)+C/5 ))
 for i in 0 1 2 3 4 5 6 7 8; do x=$(( L+C*i+C/2 )); sh_ input stylus swipe $x $Y $x $(( Y+C*3/5 )) 150; done; sleep 2; shot 26-sudoku 0
 read -r D _ <<< "$(box)"; [ "${D:-0}" -gt "${A:-99}" ] && ok "sudoku: lee lo que escribe el lápiz ($A → $D)" || bad "sudoku: no leyó el lápiz ($A → $D)"
 
+# gestos y atajos
+sh_ "sed 's#</map>#<string name=\"gClock\">rapidos</string><string name=\"mine\">[{\&quot;id\&quot;:1,\&quot;n\&quot;:\&quot;Mi atajo\&quot;,\&quot;a\&quot;:\&quot;cmd:/theme lcd\&quot;}]</string></map>#' $X > /data/local/tmp/p.xml; cat /data/local/tmp/p.xml > $X; kill -9 \$(pidof $PKG)"
+sh_ input keyevent KEYCODE_HOME; sleep 5
+sh_ dumpsys shortcut | grep -q 'Mi atajo' && ok "atajos: publicados para el resto del teléfono" || bad "atajos: no se publicaron"
+sh_ am start -n $PKG/.DoActivity --es act sudoku >/dev/null; sleep 4; dump | grep -q 'Sudoku' && ok "atajos: uno abierto desde fuera hace lo suyo" || bad "atajos: no abrió el sudoku"; sh_ input keyevent KEYCODE_HOME; sleep 2
+sh_ input tap 540 420; sleep 3; shot 27-rapidos 0; sh_ dumpsys window | grep mCurrentFocus | grep -q NotificationShade && ok "gestos: tocar el reloj abre los ajustes rápidos" || bad "gestos: no abrió los ajustes rápidos"; sh_ cmd statusbar collapse; sleep 2
+sh_ am start -a com.twofortyfouram.locale.intent.action.EDIT_SETTING -n $PKG/.PluginEdit >/dev/null; sleep 3; shot 28-plugin 0; dump | grep -q 'show a message' && ok "tasker: se configura" || bad "tasker: no abrió su pantalla"; sh_ input keyevent KEYCODE_HOME; sleep 2
+
 sh_ am force-stop $PKG; sleep 5; echo "arranque: $(adb logcat -d | grep -oE "Displayed $PKG.*" | tail -1)"
 sh_ dumpsys meminfo $PKG | grep -E 'TOTAL PSS|TOTAL:' | head -1
 adb logcat -d -b crash > $OUT/crash.txt; adb logcat -d | grep -E "AndroidRuntime|$PKG" | tail -200 > $OUT/log.txt
