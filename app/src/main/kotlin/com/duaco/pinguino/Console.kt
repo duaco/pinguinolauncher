@@ -57,6 +57,8 @@ interface Shell {
     fun undo()
     /** null = elegir de la lista. */
     fun profile(id: String?)
+    /** Una tarea de Tasker; si pide un dato y no viene, lo pregunta. */
+    fun task(j: Job, data: String)
     fun setClock(id: String)
     fun setAi(id: String)
     fun setLang(id: String)
@@ -89,7 +91,7 @@ class Console(private val sh: Shell) {
         sh.signals.media()?.let { it.ctl.transportControls.f() } ?: App.repo.toast(tr("No hay nada sonando", "Nothing is playing"))
     }
 
-    val commands get() = every.filter { it.extra == null || Extras.on(it.extra) }
+    val commands get() = every.filter { (it.extra == null || Extras.on(it.extra)) && (it.prefix !in Jobs.WORDS || Jobs.on) }
     private val every: List<Command> = listOf(
         Command("?", tr("pregúntale a tu IA", "ask your AI")) { q -> Action(q, Ai.main().id) { askAi(q) } },
         Command("+", tr("agrega al memo", "adds to the memo")) { q -> Action(q, "memo") { App.store.addNote(q); sh.noteAdded() } },
@@ -131,6 +133,8 @@ class Console(private val sh: Shell) {
             if (tr("hoy", "today").startsWith(normalize(a))) Action(tr("el de hoy", "today's"), "sudoku") { sh.sudoku(null) } else if (i >= 0) Action(App.sudoku.levels[i], tr("sudoku nuevo", "new sudoku")) { sh.sudoku(i) } else null },
         Command("notas|notes", tr("escribe a mano", "write by hand"), choices = { listOf(tr("nueva", "new"), tr("todas", "all")) }, extra = "notas") { a ->
             if (tr("nueva", "new").startsWith(normalize(a))) Action(tr("nota nueva", "new note"), tr("a mano", "by hand")) { sh.sketch(true) } else if (tr("todas", "all").startsWith(normalize(a))) Action(tr("todas las notas", "all notes"), tr("a mano", "by hand")) { sh.sketch(false) } else null },
+        Command("tarea|task", tr("lanza una de tasker", "runs one from tasker"), choices = { App.store.jobs.map { it.name } }) { a ->
+            Jobs.parse(a)?.let { (j, d) -> Action(j.name + if (d.isEmpty()) "" else ": $d", if (d.isEmpty() && j.data.isNotEmpty()) j.data + "…" else "tasker") { sh.task(j, d) } } },
         // pingüino
         Command("tema|theme", tr("cambia los colores", "changes the colors"), choices = { Theme.all.map { shown(it.id) } }) { a -> Theme.all.firstOrNull { shown(it.id).startsWith(normalize(a)) }?.let { t -> Action(shown(t.id), tr("tema", "theme")) { sh.setTheme(t.id) } } },
         Command("reloj|clock", tr("cambia la carátula", "changes the clock face"), choices = { Clocks.all.map { shown(it.id) } }) { a -> Clocks.all.firstOrNull { shown(it.id).startsWith(normalize(a)) }?.let { d -> Action(shown(d.id), tr("reloj", "clock")) { sh.setClock(d.id) } } },

@@ -27,6 +27,10 @@ class Store(ctx: Context) {
     var mine: List<Mine>
         get() = JSONArray(str("mine", "[]")).let { a -> List(a.length()) { a.getJSONObject(it).run { Mine(getLong("id"), getString("n"), getString("a")) } } }
         set(v) = put("mine", JSONArray(v.map { JSONObject().put("id", it.id).put("n", it.name).put("a", it.act) }).toString())
+    /** Tareas de Tasker autorizadas; ver [Jobs]. */
+    var jobs: List<Job>
+        get() = JSONArray(str("jobs", "[]")).let { a -> List(a.length()) { a.getJSONObject(it).run { Job(getString("n"), optString("a"), optString("d"), optBoolean("ai")) } } }
+        set(v) = put("jobs", JSONArray(v.map { JSONObject().put("n", it.name).put("a", it.about).put("d", it.data).put("ai", it.ai) }).toString())
     /** Lo que otra app (Tasker) quiso dejarte en el inicio. */
     var message get() = str("message", ""); set(v) = put("message", v)
     /** La llave de las acciones que configuras en Tasker. No sale en el respaldo. */
@@ -173,7 +177,7 @@ class Store(ctx: Context) {
         fun items(s: String) = JSONArray(s).let { a -> List(a.length()) { i -> a.getJSONObject(i).let { Item(it.getString("t"), it.getString("id"), it.optInt("h"), it.optBoolean("half")) } } }
         fun pack(l: List<Item>) = JSONArray(l.map { JSONObject().put("t", it.type).put("id", it.id).put("h", it.height).put("half", it.half) }).toString()
         private const val DEFAULT_PANEL = """[{"t":"m","id":"calendario"},{"t":"m","id":"casa"},{"t":"m","id":"nido"},{"t":"m","id":"luna","half":true},{"t":"m","id":"sistema","half":true},{"t":"m","id":"memo"},{"t":"m","id":"bitacora"},{"t":"m","id":"colonia"}]"""
-        private val PORTABLE = setOf("aiHere", "aiActs", "aiSee", "aiStyle", "profiles", "profNow", "profWhat", "extra.perfiles", "themeDay", "themeNight", "font", "size", "clock", "ai", "lang", "swipeKeys", "icons", "mine", "penguin", "haptics", "autoLaunch", "autoUpdate",
+        private val PORTABLE = setOf("jobs", "aiHere", "aiActs", "aiSee", "aiStyle", "profiles", "profNow", "profWhat", "extra.perfiles", "themeDay", "themeNight", "font", "size", "clock", "ai", "lang", "swipeKeys", "icons", "mine", "penguin", "haptics", "autoLaunch", "autoUpdate",
             "habit", "favs", "hidden", "names", "use", "notes", "habitDays", "panel", "carTurn", "carAwake", "carLock", "carMap", "carSplit", "carPlay", "carMusic", "carPlaces", "carSpots", "extra.ventas", "extra.casa", "extra.auto", "extra.sudoku", "extra.notas") + Hand.base.keys + Gesture.KEYS
     }
 }

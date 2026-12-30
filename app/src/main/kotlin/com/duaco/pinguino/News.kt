@@ -5,6 +5,9 @@ class News(val since: Int, val title: String, val lines: List<String>, val go: S
     companion object {
         /** Función y no valor: el idioma puede cambiar. */
         fun all() = listOf(
+            News(34, tr("Tasker con tu IA", "Tasker with your AI"), listOf(
+                tr("Elige qué tareas de Tasker puede ofrecerte tu IA: \"pon jazz para trabajar\" sale como botón, y corre cuando lo tocas.", "Choose which Tasker tasks your AI may offer: \"play some jazz to work\" shows as a button, and runs when you tap it."),
+                tr("Con datos: /tarea música: jazz. Y las tareas pueden contestar en la plática o en el inicio.", "With data: /task music: jazz. And tasks can answer back in the chat or on your home screen.")), "tareas"),
             News(32, tr("IA en la consola, perfiles y deshacer", "AI in the console, profiles and undo"), listOf(
                 tr("Con una clave tuya, Claude, Gemini o ChatGPT contestan aquí mismo y ofrecen botones: \"alarma a las 7 y anota comprar leche\".", "With your own key, Claude, Gemini or ChatGPT answer right here and offer buttons: \"alarm at 7 and note to buy milk\"."),
                 tr("Perfiles: casa, trabajo y noche, cada uno con sus favoritos, su panel y su tema. A mano o por horario. Enciéndelos en funciones.", "Profiles: home, work and night, each with its own favorites, panel and theme. By hand or on a schedule. Turn them on in features."),

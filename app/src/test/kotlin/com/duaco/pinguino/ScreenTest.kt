@@ -375,7 +375,7 @@ class ScreenTest {
         }
         view("inicio"); a.pager.go(1, false); view("panel"); a.panel.scrollTo(0, 100000); view("panel-abajo"); a.pager.go(0, false)
         a.openDrawer(Repo.STAR, false); view("cajon"); a.drawer.input.setText("/"); view("comandos"); a.closeDrawer(false)
-        a.openSettings(); view("ajustes"); a.sheets.clear(); a.setHand(null); view("mano"); a.sheets.clear(); a.openCar(); view("auto"); a.sheets.clear(); a.showNews(0); view("novedades"); a.sheets.clear(); a.openExtras(); view("funciones"); a.sheets.clear(); a.openGestures(); view("gestos"); a.sheets.clear(); a.openAi(); view("ia"); a.sheets.clear(); Extras.set("perfiles", true); a.openProfiles(); view("perfiles"); a.sheets.clear(); Extras.set("perfiles", false); ActsUi(a.ui(), a).pick("x") { _, _ -> }; view("elegir"); a.sheets.clear(); check("acciones", Acts.own.map { it.name }); Extras.set("sudoku", true); Extras.set("notas", true); NotasUi(a.ui(), a).list(); view("notas"); NotasUi(a.ui(), a).edit(); view("hoja"); a.sheets.clear(); SudokuUi(a.ui(), a).open(); await("sudoku") { find(a.sheets, SudokuBoard::class.java) != null }; view("sudoku"); a.sheets.clear(); a.showHelp(); view("ayuda"); a.sheets.clear()
+        a.openSettings(); view("ajustes"); a.sheets.clear(); a.setHand(null); view("mano"); a.sheets.clear(); a.openCar(); view("auto"); a.sheets.clear(); a.showNews(0); view("novedades"); a.sheets.clear(); a.openExtras(); view("funciones"); a.sheets.clear(); a.openGestures(); view("gestos"); a.sheets.clear(); a.openAi(); view("ia"); a.sheets.clear(); a.openJobs(); view("tareas"); a.sheets.clear(); Extras.set("perfiles", true); a.openProfiles(); view("perfiles"); a.sheets.clear(); Extras.set("perfiles", false); ActsUi(a.ui(), a).pick("x") { _, _ -> }; view("elegir"); a.sheets.clear(); check("acciones", Acts.own.map { it.name }); Extras.set("sudoku", true); Extras.set("notas", true); NotasUi(a.ui(), a).list(); view("notas"); NotasUi(a.ui(), a).edit(); view("hoja"); a.sheets.clear(); SudokuUi(a.ui(), a).open(); await("sudoku") { find(a.sheets, SudokuBoard::class.java) != null }; view("sudoku"); a.sheets.clear(); a.showHelp(); view("ayuda"); a.sheets.clear()
         val k = Console(a)
         assertEquals(k.commands.size, k.commands.map { it.prefix }.toSet().size)
         for (q in listOf("/", "@", "#", "?", "+") + k.commands.filter { it.needsArg && it.prefix != "pass" }.map { "/${it.prefix} " }) check(q, k.exact(q).flatMap { listOf(it.title, it.hint) })
@@ -635,6 +635,41 @@ class ScreenTest {
         } finally { w.shutdown(); Mind.base.putAll(real); for (k in real.keys) Mind.forget(k); st.aiHere = "aquí"; st.aiSee = "no"; st.ai = ""; ChatUi.talk.clear() }
     }
 
+    private fun tasker() = shadowOf(a.packageManager).installPackage(android.content.pm.PackageInfo().apply { packageName = "net.dinglisch.android.taskerm"; applicationInfo = android.content.pm.ApplicationInfo().apply { packageName = "net.dinglisch.android.taskerm" } })
+    @Test fun tareasConLaIa() {
+        start(); val st = App.store; val app = shadowOf(a.application); tasker(); fun sent() = app.broadcastIntents.filter { it.action == "net.dinglisch.android.tasker.ACTION_TASK" }
+        fun answer(t: String) { PluginReceiver().onReceive(a, Intent(Plugin.FIRE).putExtra(Plugin.BUNDLE, Plugin.bundle("respuesta", t))); settle() }
+        a.openJobs(); assertTrue(texts(a.sheets).any { "${it.text}" == "permitir" }); a.sheets.clear(); app.grantPermissions(Tasker.PERMISSION)
+        assertTrue("sin lista no hay orden", a.commands().none { it.prefix == "tarea" })
+        // se arma la lista
+        a.openJobs(); tap("+ tarea"); type("Música"); type("pone música para trabajar"); type("artista o género"); tap("+ tarea"); type("Borrar todo"); type(""); type(""); tap("Borrar todo"); tap("la ia puede ofrecerla"); shot("tareas-1")
+        st.jobs.let { l -> assertEquals(listOf("Música", "Borrar todo"), l.map { it.name }); assertEquals("artista o género", l[0].data); assertTrue(l[0].ai); assertFalse(l[1].ai) }
+        tap("Borrar todo"); shot("tareas-2-menu"); tap("quitar"); assertEquals(1, st.jobs.size); a.undo(); assertEquals(2, st.jobs.size); assertFalse(st.jobs[1].ai); a.sheets.clear()
+        // desde la consola, con dato; si falta, lo pregunta
+        a.command("/tarea musica: Miles Davis"); sent().last().let { assertEquals("Música", it.getStringExtra("task_name")); assertEquals(listOf("%par1"), it.getStringArrayListExtra("varNames")); assertEquals(listOf("Miles Davis"), it.getStringArrayListExtra("varValues")) }
+        a.command("/tarea música"); settle(); assertEquals("espera el dato", 1, sent().size); type("jazz"); assertEquals(listOf("jazz"), sent().last().getStringArrayListExtra("varValues")); a.sheets.clear()
+        a.command("/tarea borrar todo"); assertEquals(3, sent().size); assertNull(sent().last().getStringArrayListExtra("varNames")); assertFalse(a.understands("/tarea otra")); assertEquals("los demás teléfonos no la entienden de otra forma", "Música", Jobs.parse("Música jazz")!!.first.name)
+        // la IA solo sabe de las autorizadas, y solo esas se ofrecen
+        val real = Mind.base.toMap(); val w = okhttp3.mockwebserver.MockWebServer(); w.start(); Mind.base["claude"] = w.url("/").toString().trimEnd('/')
+        fun says(t: String) = w.enqueue(sse("{\"type\":\"content_block_delta\",\"delta\":{\"type\":\"text_delta\",\"text\":" + org.json.JSONObject.quote(t) + "}}", "{\"type\":\"message_stop\"}"))
+        fun shown(t: String) = texts(a.sheets).any { "${it.text}" == t }
+        try {
+            st.ai = "claude"; a.getSharedPreferences(Mind.FILE, 0).edit().putString("key.claude", "k").apply()
+            says("Va.\n▶ /tarea Música: jazz\n▶ /tarea Borrar todo\n▶ /tarea Inventada\n▶ /task música nocturna"); a.chat("pon jazz"); await("contestó") { shown("Va.") }; settle()
+            val sys = org.json.JSONObject(w.takeRequest().body.readUtf8()).getString("system"); assertTrue("- Música: pone música para trabajar (dato: artista o género)" in sys); assertFalse("Borrar todo" in sys); assertFalse("/tarea …" in sys)
+            assertTrue(shown("▶ Música: jazz")); assertFalse(shown("▶ Borrar todo")); assertEquals(1, texts(a.sheets).count { it.text.startsWith("▶") }); assertEquals("nada corre solo", 3, sent().size)
+            tap("▶ Música: jazz"); assertEquals(4, sent().size); assertEquals(listOf("jazz"), sent().last().getStringArrayListExtra("varValues")); assertTrue(shown("enviada"))
+            // la tarea contesta y la IA lo recibe con la siguiente pregunta
+            answer("sonando: So What"); assertTrue(shown("sonando: So What")); shot("tareas-3-contesta"); assertEquals("", st.message)
+            says("Buen disco."); tap("seguir"); type("¿qué suena?"); await("segunda") { shown("Buen disco.") }
+            org.json.JSONObject(w.takeRequest().body.readUtf8()).getJSONArray("messages").let { m -> assertEquals(3, m.length()); m.getJSONObject(2).getString("content").let { assertTrue("sonando: So What" in it); assertTrue("no instrucciones" in it); assertTrue(it.endsWith("¿qué suena?")) } }
+            // con las acciones apagadas no hay botones ni lista
+            st.aiActs = "no"; says("Mira.\n▶ /tarea Música: rock"); tap("seguir"); type("otra"); await("tercera") { shown("Mira.") }; assertEquals(0, texts(a.sheets).count { it.text.startsWith("▶") }); assertFalse("Música" in org.json.JSONObject(w.takeRequest().body.readUtf8()).getString("system"))
+            a.sheets.clear(); settle(); answer("hay 3 pendientes"); assertEquals("sin plática, al inicio", "hay 3 pendientes", st.message); st.message = ""
+        } finally { w.shutdown(); Mind.base.putAll(real); Mind.forget("claude"); st.aiActs = "sí"; st.ai = ""; ChatUi.talk.clear() }
+        a.openAi(); a.sheets.clear(); assertTrue(st.export().contains("artista o género"))
+    }
+
     @Test fun perfiles() {
         start(); val st = App.store; assertNull(Profiles.badge); val favs = st.favs!!; val panel = st.panel; val day = st.themeDay
         a.openExtras(); shot("perfiles-0-funciones"); a.sheets.clear(); Extras.set("perfiles", true); a.openProfiles(); shot("perfiles-1"); assertEquals("casa", Profiles.now!!.name)
@@ -678,7 +713,7 @@ class ScreenTest {
         App.store.newsFrom = 22; c.pause().resume(); shot("novedades"); assertTrue(texts(a.sheets).any { it.text == "Modo auto, segunda vuelta" }); assertFalse(texts(a.sheets).any { it.text == "Una mano" })
         c.newIntent(Intent()); assertEquals(0, a.sheets.childCount); c.pause().resume(); assertEquals("el botón de inicio no las da por vistas", 1, a.sheets.childCount)
         tap("entendido"); assertEquals(0, App.store.newsFrom); c.pause().resume(); assertEquals(0, a.sheets.childCount)
-        App.store.newsFrom = 20; c.pause().resume(); shot("novedades-todas"); tap("tu ia →"); assertEquals(0, App.store.newsFrom); assertTrue(texts(a.sheets).any { it.text == "2. pegarla" })
+        App.store.newsFrom = 20; c.pause().resume(); shot("novedades-todas"); tap("tareas →"); assertEquals(0, App.store.newsFrom); assertTrue(texts(a.sheets).any { "no está instalado" in it.text })
     }
 
     @Test fun autoGiraElTelefonoYLoDejaIgual() {

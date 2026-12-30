@@ -364,6 +364,12 @@ class HomeActivity : Activity(), Shell, Desk {
         Sheets.Item(tr("ahora no", "not now")) { App.store.updateSkipped = r.code; home.refresh() }))
     override fun chance(coin: Boolean) { drawer.stay = true; drawer.hideKeys(); sheets.stage(Chance(ui, coin)) }
     override fun car() { App.store.carNow = ""; Car.enter(this) }
+    override fun task(j: Job, data: String) {
+        fun go(d: String) { if (Tasker.run(this, j.name, d)) App.repo.toast(tr("Enviada a Tasker", "Sent to Tasker")) }
+        if (data.isNotEmpty() || j.data.isEmpty()) return go(data)
+        drawer.stay = true; ask("${j.name}: ${j.data}", "") { if (it.isNotBlank()) go(it.trim()) }
+    }
+    fun openJobs() { drawer.stay = true; drawer.hideKeys(); JobsUi(ui, this).open() }
     override fun sales(q: String?) { drawer.stay = true; drawer.hideKeys(); VentasUi(ui, this).run { if (q == null) open() else chat(q) } }
     override fun sudoku(level: Int?) { drawer.stay = true; drawer.hideKeys(); SudokuUi(ui, this).open(level) }
     override fun sketch(new: Boolean) { drawer.stay = true; drawer.hideKeys(); NotasUi(ui, this).run { if (new) edit() else list() } }
@@ -474,7 +480,7 @@ class HomeActivity : Activity(), Shell, Desk {
     }
 
     // ── modo auto ──
-    fun showNews(from: Int) = sheets.news(tr("novedades", "what's new") + " · " + BuildConfig.VERSION_NAME, News.after(from), { App.store.newsFrom = 0 }) { when (it) { "auto" -> openCar(); "ia" -> openAi(); "gestos" -> openGestures(); else -> openExtras() } }
+    fun showNews(from: Int) = sheets.news(tr("novedades", "what's new") + " · " + BuildConfig.VERSION_NAME, News.after(from), { App.store.newsFrom = 0 }) { when (it) { "auto" -> openCar(); "ia" -> openAi(); "tareas" -> openJobs(); "gestos" -> openGestures(); else -> openExtras() } }
     private var redrawCar: (() -> Unit)? = null
     fun openCar() = sheets.page(tr("Modo auto", "Car mode"), { redrawCar = null }) { c, redraw -> redrawCar = redraw; carSettings(c, redraw) }
     /** Busca la dirección y te deja elegir el punto exacto; sin red o sin resultados, se queda como la escribiste. */
@@ -599,7 +605,7 @@ class HomeActivity : Activity(), Shell, Desk {
         c.addView(ui.tv(Wisdom.creedOfDay(), 13f, ui.t.dim).apply { maxLines = 3 }, lp(MATCH, WRAP, t = ui.dp(10)))
     }
 
-    override fun onRequestPermissionsResult(r: Int, p: Array<String>, g: IntArray) { refresh(); if (sheets.back()) if (r == REQ_BT) openCar() else if (r == REQ_TASKER) openGestures() else openSettings() }
+    override fun onRequestPermissionsResult(r: Int, p: Array<String>, g: IntArray) { refresh(); if (sheets.back()) if (r == REQ_BT) openCar() else if (r == REQ_TASKER) openGestures() else if (r == REQ_JOBS) openJobs() else openSettings() }
 
     @Deprecated("Deprecated in Java")
     override fun onActivityResult(req: Int, res: Int, data: Intent?) {
@@ -618,7 +624,7 @@ class HomeActivity : Activity(), Shell, Desk {
     }
 
     companion object {
-        const val DIAL_GAP = 4; const val REQ_SHORTCUT = 6; const val REQ_TASKER = 7
+        const val DIAL_GAP = 4; const val REQ_SHORTCUT = 6; const val REQ_TASKER = 7; const val REQ_JOBS = 8
         const val REQ_HOME = 1; const val REQ_CAL = 2; const val REQ_EXPORT = 3; const val REQ_IMPORT = 4; const val REQ_BT = 5
         val CAR_KINDS = setOf(android.bluetooth.BluetoothClass.Device.AUDIO_VIDEO_HANDSFREE, android.bluetooth.BluetoothClass.Device.AUDIO_VIDEO_CAR_AUDIO)
     }

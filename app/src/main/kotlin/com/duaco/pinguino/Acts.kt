@@ -124,6 +124,7 @@ class ActsUi(private val ui: Ui, private val a: HomeActivity) {
         when { !Tasker.here -> say(tr("no está instalado. cuando lo esté, aquí podrás correr sus tareas con un gesto.", "it isn't installed. once it is, you can run its tasks with a gesture from here."))
             !Tasker.allowed -> { line(tr("correr sus tareas", "run its tasks"), tr("permitir", "allow"), true) { a.requestPermissions(arrayOf(Tasker.PERMISSION), HomeActivity.REQ_TASKER) } }
             else -> { line(tr("probar una tarea", "try a task"), "→") { Tasker.pick(a) { Tasker.run(a, it) } }
+                line(tr("tareas para la consola y tu ia", "tasks for the console and your ai"), "${App.store.jobs.size} →") { JobsUi(ui, a).open() }
                 say(tr("en tasker hace falta: preferencias → varios → permitir acceso externo.", "in tasker you need: preferences → misc → allow external access.")) } }
         if (Tasker.here) say(tr("al revés también: en una tarea, agrega la acción plugin → pingüino para cambiar el tema, poner un mensaje en el inicio, sumergirte o abrir el modo auto.", "the other way works too: in a task, add the action plugin → pingüino to change the theme, put a message on your home screen, start a dive or open car mode."))
     }

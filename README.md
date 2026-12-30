@@ -21,7 +21,7 @@ Busca apps, calcula (`15*4+2`) y convierte (`10 km a mi`). Como en el chat de un
 
 | Símbolo | Menú |
 |---|---|
-| `/` | comandos: `t` `a` `foco` `evento` `fecha` `hora` `habito` `conv` `clave` `dado` `moneda` `tel` `ir` `luz` `foto` `vol` `pausa` `sig` `casa` `ventas` `sudoku` `notas` `perfil` `deshacer` `tema` `reloj` `ia` `idioma` `mano` `auto` `ocultas` `actualizar` `config` `ayuda` (también sin la barra) |
+| `/` | comandos: `t` `a` `foco` `evento` `fecha` `hora` `habito` `conv` `clave` `dado` `moneda` `tel` `ir` `luz` `foto` `vol` `pausa` `sig` `casa` `ventas` `sudoku` `notas` `tarea` `perfil` `deshacer` `tema` `reloj` `ia` `idioma` `mano` `auto` `ocultas` `actualizar` `config` `ayuda` (también sin la barra) |
 | `@` | manda texto a un servicio o a cualquier app: `@maps tacos`, `@whatsapp ya voy` |
 | `#` | ajustes del teléfono: `#wifi`, `#bateria` |
 | `?` | tu IA, con ideas para empezar; con tu clave, contesta aquí mismo |
@@ -43,7 +43,9 @@ Busca apps, calcula (`15*4+2`) y convierte (`10 km a mi`). Como en el chat de un
 
 **Gestos y atajos:** ajustes → gestos y atajos. Cada gesto del inicio hace lo que elijas: algo de Pingüino, una app, un atajo de otra app, una orden de la consola o una tarea de Tasker. Lo mismo puedes guardarlo como atajo con tu nombre; sale en el cajón y la búsqueda como una app más. Para agregar una acción: una línea y su caso en `Acts.kt`.
 
-**Tasker:** con su permiso y "permitir acceso externo", Pingüino corre tus tareas. Al revés, la acción *plugin → Pingüino* (también en apps compatibles con plugins de Locale) cambia el tema, deja un mensaje en el inicio, empieza una inmersión, cambia de perfil, abre el modo auto o ajusta la mano. Cada acción lleva una llave que solo se entrega al configurarla. Está en `Tasker.kt`.
+**Tasker:** con su permiso y "permitir acceso externo", Pingüino corre tus tareas. Al revés, la acción *plugin → Pingüino* (también en apps compatibles con plugins de Locale) cambia el tema, deja un mensaje en el inicio, empieza una inmersión, cambia de perfil, abre el modo auto o ajusta la mano, o contesta lo que encontró una tarea. Cada acción lleva una llave que solo se entrega al configurarla. Está en `Tasker.kt`.
+
+**Tareas con tu IA:** ajustes → gestos y atajos → *tareas para la consola y tu ia*. Agrega las tareas de Tasker que quieras, qué hace cada una y qué dato pide. Se lanzan con `/tarea música: jazz`, y tu IA puede ofrecerlas como botón: solo conoce las de la lista y nada corre hasta que lo tocas. El dato llega a la tarea en `%par1`. Para que conteste, termina la tarea con *plugin → Pingüino → contestar*: sale en la plática, y tu IA la recibe con tu siguiente pregunta. Está en `Tareas.kt`.
 
 **Modo auto:** ajustes → modo auto, o `/auto`. Elige el Bluetooth de tu auto y, al conectarse, aparece una pantalla con pocas cosas y enormes: reloj, "¿a dónde?" por voz, tus destinos, y la música como una carretera que recorre el pingüino. Funciona en vertical, en horizontal y en media pantalla junto a Google Maps o Waze. Mientras está activo, el botón de inicio regresa a ella; al desconectarse, se cierra. No necesita Android Auto. Solo lee qué dispositivo se conectó. Con el permiso *girar también el mapa*, mantiene horizontal la pantalla dividida aunque el giro del teléfono esté bloqueado, y al salir deja tu ajuste como estaba. Está en `Car.kt`.
 
